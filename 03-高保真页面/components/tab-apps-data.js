@@ -47,6 +47,7 @@
             groupKey: 'city-steward',
             tint: APP_TINTS.vehicle,
             functions: [
+                { funcKey: 'vehicle-daily-maintenance', name: '日常维护任务', icon: 'maintenance', target: 'maintenance-tasks.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
                 { funcKey: 'vehicle-map', name: '地图页', icon: 'map', target: 'vehicle-management.html', roleIds: ['driver'], serviceVisible: false },
                 { funcKey: 'vehicle-schedule', name: '常规任务', icon: 'schedule', target: 'schedule-tasks.html', roleIds: ['driver'], section: '任务管理', serviceVisible: true },
                 { funcKey: 'vehicle-dynamic', name: '动态任务', icon: 'dynamic', target: 'dynamic-tasks.html', roleIds: ['driver'], section: '任务管理', serviceVisible: true },

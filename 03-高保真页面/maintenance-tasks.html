@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>日常维护任务 - 城市管家</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
+</head>
+<body data-page="list">
+  <div id="capsule"></div>
+  <main class="list-page">
+    <div class="state-tabs" role="tablist" aria-label="维护任务状态" id="stateTabs"></div>
+    <div class="list-tools"><span id="listCount"></span><label>维护类型<select id="typeFilter"><option value="">全部类型</option><option>日例保</option><option>短维保</option><option>中维保</option><option>长维保</option></select></label></div>
+    <div class="task-list" id="taskList" aria-live="polite"></div>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance.js"></script>
+</body></html>

@@ -347,7 +347,7 @@ function svg(name, color) {
 /* ============ 页面数据（端 → 模块 → 页面） ============ */
 const DIR = '03-高保真页面/';
 // 最近迭代的页面（基于近期版本：品质巡查模块优化）
-const UPDATED = new Set(['inspection-map','inspection-problem-detail','map-workbench','home','car-home','car-problem-detail','car-task-running','inspection-management','vehicle-management']);
+const UPDATED = new Set(['maintenance-workspace','maintenance-tasks','maintenance-task-detail','inspection-map','inspection-problem-detail','map-workbench','home','car-home','car-problem-detail','car-task-running','inspection-management','vehicle-management']);
 
 const PLATFORMS = [
     {
@@ -375,7 +375,7 @@ const PLATFORMS = [
             { title: '工作台与通用', pages: [
                 { f:'home',              n:'城市管家工作台',   d:'首页工作台 · 标准版', icon:'home' },
                 { f:'home-ocr',          n:'城市管家-OCR版',   d:'首页工作台 · OCR识别版', icon:'home' },
-                { f:'city-steward-home', n:'城市管家',         d:'统一入口 · 驾驶员 / 巡查员角色切换', icon:'layout' },
+                { f:'city-steward-home', n:'城市管家',         d:'统一入口 · 驾驶员 / 巡查员 / 项目经理 / 安全员', icon:'layout' },
                 { f:'layout',            n:'APP 整体框架',     d:'底部 Tab 框架演示', icon:'layout' },
                 { f:'profile',           n:'我的',             d:'个人中心页面', icon:'user' },
                 { f:'qrcode',            n:'我的二维码',       d:'驾驶员身份二维码', icon:'qr' },
@@ -402,6 +402,11 @@ const PLATFORMS = [
                 { f:'records',           n:'上报记录',       d:'历史上报记录列表', icon:'list' },
                 { f:'record-detail',     n:'记录详情',       d:'单条上报记录详情', icon:'doc' },
                 { f:'repair-bottomsheet',n:'故障报修',       d:'底部弹窗报修上报', icon:'wrench' },
+            ]},
+            { title: '日常维护', pages: [
+                { f:'maintenance-workspace?role=project-manager&tab=service', n:'维护服务', d:'项目经理 / 安全员 · 维保管理', icon:'wrench' },
+                { f:'maintenance-tasks?role=project-manager', n:'日常维护任务', d:'状态分组 · 周期任务查询', icon:'task' },
+                { f:'maintenance-task-detail?role=project-manager&id=M-X1SW-DAY-001', n:'日常维护执行', d:'双Tab · X1-SW 50项日检 · 异常处置', icon:'check' },
             ]},
             { title: '品质巡查', pages: [
                 { f:'inspection-management',        n:'城市管家 · 巡查员', d:'巡查员角色 · 地图 / 快捷操作 / 服务', icon:'shield' },
