@@ -1,6 +1,21 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script>
+    /* 统一工作空间：巡查员入口保留兼容，实际由城市管家工作空间承载。 */
+    (function () {
+        var params = new URLSearchParams(location.search);
+        var target = new URL('vehicle-management.html', location.href);
+        var tab = params.get('tab') === 'service' ? 'service' : 'map';
+        target.searchParams.set('tab', tab);
+        if (tab === 'map' && params.get('from') !== 'task-detail') target.searchParams.set('scene', 'inspector');
+        ['task', 'action', 'sheet', 'from', 'taskId'].forEach(function (key) {
+            var value = params.get(key);
+            if (value) target.searchParams.set(key, value);
+        });
+        location.replace(target.href);
+    })();
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>城市管家 - 巡查员</title>
@@ -10,7 +25,6 @@
     <link rel="stylesheet" href="components/city-steward-role.css">
     <script src="components/app-common.js"></script>
     <script src="components/city-steward-role.js"></script>
-    <script>CityStewardRole.setRole('inspector');</script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html {
@@ -879,6 +893,5 @@
     </script>
     <script src="components/tab-apps-data.js"></script>
     <script src="components/city-steward-services.js"></script>
-    <script>CityStewardServices.mount(document.querySelector('#panel-service .content-area'), 'inspector');</script>
 </body>
 </html>

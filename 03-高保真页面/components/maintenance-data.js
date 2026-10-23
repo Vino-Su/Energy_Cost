@@ -82,7 +82,7 @@
     102:{sourceNo:102,system:'边刷系统',sourceItem:'上轴套状态检查',partNumber:'G22141513A',name:'上轴套',version:'B',cycle:'半年',taskType:'长维保',qty:1,unit:'件',qtyConfigured:true,unitConfigured:true},
     103:{sourceNo:103,system:'边刷系统',sourceItem:'下轴套状态检查',partNumber:'G22141514A',name:'下轴套',version:'B',cycle:'半年',taskType:'长维保',qty:1,unit:'件',qtyConfigured:true,unitConfigured:true},
     105:{sourceNo:105,system:'滚刷系统',sourceItem:'塑料轴承状态检查',partNumber:'G22160003A',name:'塑料轴承',version:'B',cycle:'半年',taskType:'长维保',qty:1,unit:'件',qtyConfigured:true,unitConfigured:true},
-    107:{sourceNo:107,system:'三轮线控底盘',sourceItem:'制动液液位与状态检查',partNumber:'FQ8620001',name:'制动液',version:'A',cycle:'年',taskType:'长维保',qty:1,unit:'瓶',qtyConfigured:true,unitConfigured:false}
+    107:{sourceNo:107,system:'三轮线控底盘',sourceItem:'制动液液位与状态检查',partNumber:'FQ8620001',name:'制动液',version:'A',category:'consumable',cycle:'年',taskType:'长维保',qty:1,unit:'瓶',qtyConfigured:true,unitConfigured:false}
   };
   var MATERIAL_BY_TASK={
     'M-X1SW-DAY-001':[25],'M-X1SW-WEEK-001':[60],'M-X1SW-2WEEK-001':[72],'M-X1SW-3WEEK-001':[73],
@@ -103,8 +103,62 @@
   };
   records.forEach(function (r) {
     (r.systems || []).forEach(function (s) {
-      (s.items || []).forEach(function (x) { if (!x.tools && TOOL_MAP[x.id]) x.tools = TOOL_MAP[x.id].slice(); });
+      (s.items || []).forEach(function (x) {
+        if (!x.tools && TOOL_MAP[x.id]) x.tools = TOOL_MAP[x.id].slice();
+        // 明确配置的原型耗材样例；历史工具名称不能自动推断为领料需求。
+        if (['x1-45', 'x1-47', 'x1-48', 'x1-49', 'x1-50'].indexOf(x.id) > -1) {
+          x.tools = (x.tools || []).filter(function (name) { return name !== '抹布'; });
+          x.consumables = [{ partNumber: 'DEMO-CONS-001', name: '抹布', version: '/', qty: 1, unit: '块' }];
+        }
+      });
     });
+  });
+  // 领料功能专用模拟数据：使用独立任务编号，刷新后可见且不覆盖已保存的任务进度。
+  // DEMO 编码仅用于原型演示，不对应正式件号。
+  var DEMO_SUPPLIES = {
+    filterB: {category:'replacement',partNumber:'DEMO-PART-001',name:'液压回油滤芯',version:'B',unit:'件',system:'液压系统',sourceItem:'周期更换回油滤芯',actionType:'更换',tools:['滤芯扳手']},
+    filterC: {category:'replacement',partNumber:'DEMO-PART-001',name:'液压回油滤芯',version:'C',unit:'件',system:'液压系统',sourceItem:'周期更换回油滤芯',actionType:'更换',tools:['滤芯扳手']},
+    seal: {category:'replacement',partNumber:'DEMO-PART-002',name:'水泵密封圈',version:'A',unit:'件',system:'水路系统',sourceItem:'周期更换水泵密封圈',actionType:'更换',tools:['扳手','扭矩扳手']},
+    nozzle: {category:'replacement',partNumber:'DEMO-PART-003',name:'高压喷水嘴',version:'A',unit:'件',system:'水路系统',sourceItem:'周期更换高压喷水嘴',actionType:'更换',tools:['扳手','通针']},
+    brake: {category:'replacement',partNumber:'DEMO-PART-004',name:'前轮制动摩擦片',version:'B',unit:'套',system:'底盘系统',sourceItem:'周期更换制动摩擦片',actionType:'更换',tools:['扭矩扳手','制动钳回位工具']},
+    lamp: {category:'replacement',partNumber:'DEMO-PART-005',name:'后示廓灯总成',version:'A',unit:'件',system:'照明系统',sourceItem:'周期更换后示廓灯总成',actionType:'更换',tools:['螺丝刀','万用表']},
+    hose: {category:'replacement',partNumber:'DEMO-PART-006',name:'水泵连接软管',version:'A',unit:'根',system:'水路系统',sourceItem:'周期更换水泵连接软管',actionType:'更换',tools:['卡箍钳','扳手']},
+    screen: {category:'replacement',partNumber:'DEMO-PART-007',name:'进水口滤网',version:'A',unit:'件',system:'水路系统',sourceItem:'周期更换进水口滤网',actionType:'更换',tools:['扳手']},
+    cloth: {category:'consumable',partNumber:'DEMO-CONS-001',name:'抹布',version:'/',unit:'块',system:'整车',sourceItem:'车身表面清洁',actionType:'清洗',tools:['长柄清洁刷']},
+    cleaner: {category:'consumable',partNumber:'DEMO-CONS-002',name:'中性清洗剂',version:'A',unit:'瓶',system:'整车',sourceItem:'车身及仓体清洗',actionType:'清洗',tools:['长柄清洁刷']},
+    grease: {category:'consumable',partNumber:'DEMO-CONS-003',name:'润滑脂',version:'A',unit:'千克',system:'底盘系统',sourceItem:'转向机构润滑加注',actionType:'加注',tools:['黄油枪']},
+    fluid: {category:'consumable',partNumber:'DEMO-CONS-004',name:'制动液',version:'A',unit:'瓶',system:'底盘系统',sourceItem:'制动系统制动液加注',actionType:'加注',tools:['制动液检测笔','加注漏斗']},
+    ties: {category:'consumable',partNumber:'DEMO-CONS-005',name:'尼龙扎带',version:'/',unit:'根',system:'电气系统',sourceItem:'线束整理与固定',actionType:'调整',tools:['斜口钳']},
+    gloves: {category:'consumable',partNumber:'DEMO-CONS-006',name:'一次性防护手套',version:'/',unit:'副',system:'整车',sourceItem:'清洁作业防护准备',actionType:'清理',tools:[]}
+  };
+  var DEMO_MATERIAL_TASKS = [
+    {id:'M-DEMO-MATERIAL-001',network:'CW-SZ-02381',plate:'粤B·A2381',vehicle:'纯电洗扫车',plan:'洗扫车清洁与润滑维护',type:'短维保',cycle:'每周',status:'pending',supplies:[['filterB',1],['seal',2],['cleaner',2],['grease',0.2],['cloth',3],['gloves',2]]},
+    {id:'M-DEMO-MATERIAL-002',network:'CW-SZ-02381',plate:'粤B·A2381',vehicle:'纯电洗扫车',plan:'洗扫车水路与线束维护',type:'短维保',cycle:'每两周',status:'running',supplies:[['seal',1],['nozzle',4],['grease',0.1],['cloth',2],['ties',10]]},
+    {id:'M-DEMO-MATERIAL-003',network:'CW-SZ-08026',plate:'粤B·J8026',vehicle:'纯电洗扫车',plan:'洗扫车周期零部件更换',type:'中维保',cycle:'每季度',status:'pending',supplies:[['filterB',1],['filterC',1],['brake',1],['lamp',2]]},
+    {id:'M-DEMO-MATERIAL-004',network:'CW-SZ-06230',plate:'粤B·G6230',vehicle:'纯电洗扫车',plan:'洗扫车清洁与加注维护',type:'短维保',cycle:'每周',status:'pending',supplies:[['cleaner',1],['grease',0.5],['fluid',1],['cloth',4],['gloves',2]]},
+    {id:'M-DEMO-MATERIAL-005',network:'CW-SZ-05720',plate:'粤B·C5720',vehicle:'纯电洒水车',plan:'洒水车水路周期维护',type:'短维保',cycle:'每两周',status:'overdue',offset:-1,supplies:[['seal',2],['nozzle',6],['hose',1],['screen',1],['cleaner',1],['cloth',2]]},
+    {id:'M-DEMO-MATERIAL-006',network:'CW-SZ-03516',plate:'粤B·H3516',vehicle:'小型清扫车',plan:'清扫车电气与清洁维护',type:'短维保',cycle:'每周',status:'pending',supplies:[['lamp',1],['screen',1],['ties',8],['cleaner',1],['gloves',1]]}
+  ];
+  DEMO_MATERIAL_TASKS.forEach(function (spec) {
+    var offset = spec.offset || 0, systems = [], systemMap = {}, materials = [];
+    spec.supplies.forEach(function (entry, index) {
+      var sample = DEMO_SUPPLIES[entry[0]], sourceNo = 201 + index;
+      var snapshot = Object.assign({}, sample, {qty:entry[1],qtyConfigured:true,unitConfigured:true,sourceNo:sourceNo});
+      var item = {id:spec.id+'-item-'+(index+1),part:sample.name,name:sample.sourceItem,sourceNo:sourceNo,actionType:sample.actionType,tools:sample.tools.slice(),standard:sample.category==='consumable'?'按维护规程完成作业，无残留、渗漏或松脱':'更换后安装牢固，功能正常，无异常渗漏'};
+      if (sample.category === 'consumable') item.consumables = [snapshot];
+      else {
+        item.partNumber = sample.partNumber;
+        item.partVersion = sample.version;
+        materials.push(snapshot);
+      }
+      if (!systemMap[sample.system]) {
+        systemMap[sample.system] = {name:sample.system,items:[]};
+        systems.push(systemMap[sample.system]);
+      }
+      systemMap[sample.system].items.push(item);
+    });
+    var running = spec.status === 'running';
+    records.push({id:spec.id,plan:spec.plan,network:spec.network,plate:spec.plate,vehicle:spec.vehicle,type:spec.type,cycle:spec.cycle,projectId:'sz-ns',status:spec.status,deadline:day(offset)+' 24:00',deadlineAt:day(offset+1)+'T00:00:00+08:00',generatedAt:day(Math.min(offset,0))+' 00:00',ownerId:running?'demo-manager':'',executor:running?'陈志远（项目经理）':'—',startedAt:running?day(0)+' 09:20':'',scanned:running,scannedAt:running?day(0)+' 09:20':'',progress:'0 / '+spec.supplies.length,answers:{},attachments:{},repairs:{},systems:systems,materials:materials});
   });
   window.MAINTENANCE_TOOL_MAP = TOOL_MAP;
   window.MAINTENANCE_DATA = records;

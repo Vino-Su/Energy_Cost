@@ -2424,6 +2424,13 @@
         var dynamicTaskShown = false;
         var selectedTaskId = '1';
         var executingTaskId = null;
+        // 供统一工作空间判断默认地图场景：进行中任务优先于上次使用场景。
+        function syncMapSceneExecuting(value) {
+            try {
+                if (value) sessionStorage.setItem('cityStewardExecutingMapRole', 'driver');
+                else if (sessionStorage.getItem('cityStewardExecutingMapRole') === 'driver') sessionStorage.removeItem('cityStewardExecutingMapRole');
+            } catch (e) {}
+        }
         var taskDrawerSummary = { total: 0, active: 0 };
         var tasks = [
             {
@@ -3018,6 +3025,7 @@
             task.duration = '0 分钟';
             task.startTime = formatHHMM(new Date());
             executingTaskId = id;
+            syncMapSceneExecuting(true);
             selectedTaskId = id;
             showToast('任务已开始');
             renderTaskDrawer();
@@ -3059,6 +3067,7 @@
             task.mileage = Math.max(task.mileage, 96);
             task.duration = task.duration || '已完成';
             executingTaskId = null;
+            syncMapSceneExecuting(false);
             var nextTask = getVisibleTasks().find(function (item) { return item.status === 'pending'; });
             if (nextTask) {
                 selectedTaskId = nextTask.id;

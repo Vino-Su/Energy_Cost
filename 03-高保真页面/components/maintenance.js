@@ -5,9 +5,14 @@
   var GROUPS = [{key:'pending',label:'待开始',statuses:['pending','overdue']},{key:'running',label:'进行中',statuses:['running']},{key:'completed',label:'已完成',statuses:['completed','late-completed']},{key:'invalid',label:'已失效',statuses:['invalid']}];
   var MEASURES = ['标定','更换','清理','加注','调整','维修'];
   var params = new URLSearchParams(location.search), role = params.get('role');
-  if (['project-manager','safety-officer'].includes(role)) CityStewardRole.setRole(role);
-  else if (!CityStewardRole.hasSelection()) CityStewardRole.setRole('project-manager');
-  role = CityStewardRole.getCurrentRole().id;
+  // 维保页面只使用项目内的维保角色，避免被地图场景角色（驾驶员/巡查员）覆盖。
+  var maintenanceRoles = CityStewardRole.getCurrentProjectRoles().filter(function (item) {
+    return ['project-manager', 'safety-officer'].indexOf(item.id) >= 0;
+  });
+  if (!['project-manager', 'safety-officer'].includes(role) || !maintenanceRoles.some(function (item) { return item.id === role; })) {
+    role = maintenanceRoles.length ? maintenanceRoles[0].id : CityStewardRole.getCurrentRole().id;
+  }
+  CityStewardRole.setRole(role);
   var actor = role === 'safety-officer' ? {id:'demo-safety',name:'王莉（应急运维员）'} : {id:'demo-manager',name:'陈志远（项目经理）'};
   var project = CityStewardCommon.getCurrentProject();
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
@@ -53,8 +58,10 @@
     (t&&t.systems||[]).forEach(function(s){
       (s.items||[]).forEach(function(x){
         var names=Array.isArray(x.tools)?x.tools:x.tools?[x.tools]:(fallback[x.id]||[]);
+        var consumableNames=(x.consumables||[]).map(function(c){return String(c.name||'').trim();});
         names.forEach(function(name){
           var value=String(name==null?'':name).trim();
+          if(consumableNames.indexOf(value)>-1)return;
           if(value&&!seen[value]){seen[value]=1;list.push(value);}
         });
       });
@@ -240,25 +247,22 @@
         else bar.innerHTML='<div class="action-hint">核验目标车辆后可填写检查结果</div><div class="action-buttons"><button class="secondary" type="button" data-save>保存进度</button><button class="primary" type="button" data-scan>扫码确认车辆</button></div>';
       }
     }
-    function verificationGate(){
-      if(task.scanned||finished(task))return '';
-      if(owns(task))return '<div class="verification-gate">'+icon('scan')+'<div><strong>核验车辆后继续检查</strong><p>请扫描 '+esc(task.network)+' 的车辆二维码</p></div><button type="button" data-scan>扫码核验</button></div>';
-      if(verification)return '<div class="verification-gate success">'+icon('check')+'<div><strong>车辆核验通过</strong><p>'+esc(verification.plate||verification.network||task.network)+(verification.distance!=null?' · 距您 '+verification.distance+' 米':'')+'</p></div></div>';
-      return '<div class="verification-gate">'+icon('scan')+'<div><strong>扫码核验车辆后开始任务</strong><p>请扫描 '+esc(task.network)+' 的车辆二维码</p></div><button type="button" data-go-scan>扫码核验</button></div>';
-    }
-    function toolsGate(){
-      var tools=taskTools(task);if(!tools.length)return '';
-      var preview=tools.slice(0,3).join('、')+(tools.length>3?'…':'');
-      return '<button type="button" class="task-tools" data-task-tools aria-haspopup="dialog"><span class="task-tools-icon">'+icon('wrench')+'</span><span class="task-tools-text"><strong>所需工具</strong><small>'+esc(preview)+'</small></span><span class="task-tools-action">查看全部</span></button>';
+    function prepBar(){
+      var tools=taskTools(task),module=window.MaintenanceMaterials,materials=module?taskMaterials(task):[];
+      if(!tools.length&&!materials.length)return '';
+      var items='';
+      if(tools.length)items+='<button type="button" class="prep-item" data-task-tools aria-haspopup="dialog" aria-label="查看本任务所需工具清单"><span class="prep-item-icon">'+icon('wrench')+'</span><span class="prep-item-label">工具清单</span><span class="prep-item-chevron" aria-hidden="true">›</span></button>';
+      if(materials.length){
+        var summary=module.summarize(materials);
+        items+='<button type="button" class="prep-item prep-item-material" data-task-materials aria-label="查看本任务所需物料清单，共 '+summary.count+' 项"><span class="prep-item-icon">'+icon('box')+'</span><span class="prep-item-label">物料 '+summary.count+' 项</span><span class="prep-item-chevron" aria-hidden="true">›</span></button>';
+      }else if(tools.length&&module){
+        items+='<div class="prep-item prep-item-empty"><span class="prep-item-icon">'+icon('box')+'</span><span class="prep-item-label">无需领用物料</span></div>';
+      }
+      return '<div class="prep-bar" role="group" aria-label="作业准备">'+items+'</div>';
     }
     function showTools(){
       task=get(id);var tools=taskTools(task);if(!tools.length){toast('当前任务暂无所需工具');return;}
       openDialog('所需工具','<p>'+esc((task.plate?task.plate+' · ':'')+(task.plan||task.name||''))+'</p><div class="tool-list">'+tools.map(function(name){return '<div class="tool-list-item">'+icon('wrench')+'<span>'+esc(name)+'</span></div>';}).join('')+'</div><p class="field-hint">请开始检查前备齐上述工具。</p>');
-    }
-    function materialsGate(){
-      var materials=taskMaterials(task);if(!materials.length||!window.MaintenanceMaterials)return '';
-      var summary=window.MaintenanceMaterials.summarize(materials),preview=materials.slice(0,2).map(function(x){return x.name;}).join('、')+(materials.length>2?'…':'');
-      return '<button type="button" class="task-tools task-materials" data-task-materials aria-haspopup="dialog"><span class="task-tools-icon">'+icon('box')+'</span><span class="task-tools-text"><strong>所需物料</strong><small>'+summary.count+' 项 · 合计 '+summary.qty+' '+esc(summary.unitText)+' · '+esc(preview)+'</small></span><span class="task-tools-action">查看清单</span></button>';
     }
     function openMaterials(){
       try{sessionStorage.setItem('kuwash-material-return-'+id,JSON.stringify({tab:activeTab,filter:filter,query:query,scrollY:window.scrollY}));}catch(e){}
@@ -282,9 +286,7 @@
       root.innerHTML='<div class="detail-chrome"><section class="vehicle-identity" aria-label="任务概要"><div class="identity-meta"><span class="identity-network">'+esc(task.network)+'</span><span class="identity-divider" aria-hidden="true">·</span><span class="identity-type">'+esc(task.type)+'</span><span class="identity-divider" aria-hidden="true">·</span><span class="identity-cycle">'+esc(task.cycle)+'</span><span class="identity-divider" aria-hidden="true">·</span>'+tag(task)+'</div><p class="identity-plan">'+esc(task.plan)+'</p></section><div class="detail-tabs" role="tablist" aria-label="任务详情内容"><button type="button" id="workTab" role="tab" data-detail-tab="work" aria-controls="workPanel" aria-selected="'+String(activeTab==='work')+'" tabindex="'+(activeTab==='work'?'0':'-1')+'">维护项目 <span>'+checks.length+'</span></button><button type="button" id="issuesTab" role="tab" data-detail-tab="issues" aria-controls="issuesPanel" aria-selected="'+String(activeTab==='issues')+'" tabindex="'+(activeTab==='issues'?'0':'-1')+'">异常处置 <span class="issue-tab-count">'+unresolved(task)+'</span></button><button type="button" id="infoTab" role="tab" data-detail-tab="info" aria-controls="infoPanel" aria-selected="'+String(activeTab==='info')+'" tabindex="'+(activeTab==='info'?'0':'-1')+'">任务信息</button></div></div>'+
         '<div id="workPanel" class="work-panel" role="tabpanel" aria-labelledby="workTab" '+(activeTab==='work'?'':'hidden')+'>'+
         (statusNote?'<div class="work-notice warning">'+statusNote+'</div>':'')+
-        verificationGate()+
-        toolsGate()+
-        materialsGate()+
+        prepBar()+
         '<div class="inspection-tools"><div class="check-filters" role="group" aria-label="筛选检查项"><button type="button" data-filter="all">全部 '+checks.length+'</button><button type="button" data-filter="pending">待检查 '+(checks.length-done)+'</button><button type="button" data-filter="abnormal">异常 '+abnormal+'</button><button type="button" class="expand-button" data-toggle-all aria-label="展开或收起全部维护项目">'+(systemsExpanded()?'全部收起':'全部展开')+'</button></div><div class="check-search-row"><label class="check-search">'+icon('search')+'<input type="search" data-check-search placeholder="搜索系统、部件、检查项目" aria-label="搜索检查项" value="'+esc(query)+'"></label><button type="button" class="next-unchecked" data-next-unchecked>'+(done===checks.length?'查看结论':'下一未检')+' →</button></div></div>'+
         '<section class="check-list" aria-label="车辆检查项">'+renderChecks()+'<div class="check-empty" hidden><p>没有符合条件的检查项</p><button type="button" data-reset-filter>清除筛选</button></div></section>'+
         '<section class="conclusion detail-section" id="conclusion"><h2 class="detail-section-title">车辆使用结论</h2><p>完成全部检查后，判断车辆能否使用。</p>'+(finished(task)||other?'<div class="read-result"><b>'+ (task.conclusion==='usable'?'车辆可用':task.conclusion==='unusable'?'车辆不可用':'未填写')+'</b></div>':'<div class="answer-buttons" role="group" aria-label="车辆使用结论"><button type="button" data-conclusion="usable" aria-pressed="'+String(task.conclusion==='usable')+'" class="'+(task.conclusion==='usable'?'selected':'')+'" '+(!can?'disabled':'')+'>车辆可用</button><button type="button" data-conclusion="unusable" aria-pressed="'+String(task.conclusion==='unusable')+'" class="abnormal '+(task.conclusion==='unusable'?'selected':'')+'" '+(!can?'disabled':'')+'>车辆不可用</button></div>')+'</section></div>'+

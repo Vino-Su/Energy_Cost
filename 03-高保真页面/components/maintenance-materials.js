@@ -28,14 +28,16 @@
 
   function normalize(raw, task) {
     var partNumber = trim(raw.partNumber), name = trim(raw.name), version = raw.version == null ? '' : trim(raw.version);
+    var category = raw.category === 'consumable' ? 'consumable' : 'replacement';
     var qtyValue = Number(raw.qty);
     var qtyDefaulted = raw.qty == null || raw.qty === '' || !isFinite(qtyValue) || qtyValue <= 0;
-    var qty = qtyDefaulted ? 1 : qtyValue;
+    var qty = qtyDefaulted ? (category === 'consumable' ? 0 : 1) : qtyValue;
     var unit = trim(raw.unit);
     var unitDefaulted = !unit;
-    if (unitDefaulted) unit = '件';
+    if (unitDefaulted && category !== 'consumable') unit = '件';
     return {
-      key: (partNumber || 'missing') + '|' + version,
+      key: [category, partNumber || 'missing', version, unit].join('|'),
+      category: category,
       sourceNo: raw.sourceNo == null ? '' : raw.sourceNo,
       system: trim(raw.system) || '未记录',
       sourceItem: trim(raw.sourceItem) || '未记录',
@@ -46,7 +48,7 @@
       unit: unit,
       qtyDefaulted: qtyDefaulted || raw.qtyConfigured === false,
       unitDefaulted: unitDefaulted || raw.unitConfigured === false,
-      incomplete: !partNumber || !name || !version,
+      incomplete: !partNumber || !name || !version || (category === 'consumable' && (qtyDefaulted || unitDefaulted || raw.qtyConfigured === false || raw.unitConfigured === false)),
       actionType: trim(raw.actionType),
       taskId: task ? task.id : '',
       taskName: task ? (task.plan || task.name || '') : '',
@@ -63,10 +65,14 @@
 
   function rawMaterials(task) {
     if (!task) return [];
-    if (Array.isArray(task.materials)) return task.materials.slice();
-    var list = [];
+    var hasSnapshot = Array.isArray(task.materials);
+    var list = hasSnapshot ? task.materials.slice() : [];
     (task.systems || []).forEach(function (system) {
       (system.items || []).forEach(function (item) {
+        (item.consumables || []).forEach(function (consumable) {
+          list.push(Object.assign({}, consumable, { category: 'consumable', sourceNo: item.sourceNo, system: system.name, sourceItem: item.name, actionType: item.actionType || '' }));
+        });
+        if (hasSnapshot) return;
         if (trim(item.actionType) !== '更换') return;
         if (/换电/.test(trim(item.name))) return;
         list.push({ sourceNo: item.sourceNo, system: system.name, sourceItem: item.name, partNumber: item.partNumber, name: item.part || item.name, version: item.partVersion, qty: 1, unit: '件', actionType: '更换' });
@@ -77,8 +83,9 @@
 
   function taskMaterials(task) {
     var map = {}, list = [];
-    rawMaterials(task).forEach(function (raw) {
+    rawMaterials(task).forEach(function (raw, index) {
       var item = normalize(raw, task);
+      if (!item.partNumber || !item.version) item.key += '|unresolved:' + task.id + ':' + index;
       var current = map[item.key];
       if (!current) {
         current = map[item.key] = item;
@@ -87,7 +94,7 @@
         current.sourceItems = [item.sourceItem];
         list.push(current);
       } else {
-        current.qty += item.qty;
+        current.qty = Number((current.qty + item.qty).toFixed(6));
         current.qtyDefaulted = current.qtyDefaulted || item.qtyDefaulted;
         current.unitDefaulted = current.unitDefaulted || item.unitDefaulted;
         current.incomplete = current.incomplete || item.incomplete;
@@ -105,12 +112,14 @@
   }
 
   function summarize(items) {
-    var qty = 0;
-    items.forEach(function (item) { qty += Number(item.qty) || 0; });
+    var qty = 0, byUnit = {};
+    items.forEach(function (item) { qty += Number(item.qty) || 0; if (item.qty > 0 && item.unit) byUnit[item.unit] = Number(((byUnit[item.unit] || 0) + item.qty).toFixed(6)); });
     var units = unique(items.map(function (item) { return item.unit; }));
     return {
       count: items.length,
-      qty: qty,
+      qty: units.length > 1 ? null : Number(qty.toFixed(6)),
+      quantityByUnit: byUnit,
+      quantityText: Object.keys(byUnit).map(function (unit) { return byUnit[unit] + ' ' + unit; }).join('、') || '待确认',
       units: units,
       unitText: units.length === 1 ? units[0] : '多单位',
       complete: items.every(function (item) { return !item.incomplete; }),
@@ -130,7 +139,7 @@
           current.sourcesText = [];
           list.push(current);
         }
-        current.qty += item.qty;
+        current.qty = Number((current.qty + item.qty).toFixed(6));
         current.qtyDefaulted = current.qtyDefaulted || item.qtyDefaulted;
         current.unitDefaulted = current.unitDefaulted || item.unitDefaulted;
         current.incomplete = current.incomplete || item.incomplete;
@@ -209,11 +218,11 @@
   }
 
   function fingerprint(scope, tasks) {
-    var parts = [scope, project().id, api().actor.id];
+    var parts = ['prep-v2', scope, project().id, api().actor.id];
     if (scope === 'today') parts.push('S:' + (state.scopeKeys === null ? 'all' : (state.scopeLabel || 'scope')));
     tasks.slice().sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); }).forEach(function (task) {
       parts.push('T:' + task.id);
-      taskMaterials(task).forEach(function (item) { parts.push([item.key, item.qty, item.unit].join(':')); });
+      taskMaterials(task).forEach(function (item) { parts.push([item.key, item.name, item.category, item.qty, item.unit].join(':')); });
     });
     return parts.join('|');
   }
@@ -252,8 +261,10 @@
       taskCount: tasks.length,
       itemCount: items.length,
       qtyTotal: summarize(items).qty,
+      quantityByUnit: summarize(items).quantityByUnit,
+      quantityText: summarize(items).quantityText,
       tasks: tasks.map(function (task) { return { id: task.id, plan: task.plan || '', plate: task.plate || '', network: task.network || '', vehicle: task.vehicle || '', type: task.type || '', cycle: task.cycle || '', status: task.status, statusText: task.statusText, deadline: task.deadline || '' }; }),
-      items: items.map(function (item) { return { name: item.name, partNumber: item.partNumber, version: item.version, qty: item.qty, unit: item.unit, sourceText: item.sourceText || '' }; }),
+      items: items.map(function (item) { return { name: item.name, partNumber: item.partNumber, version: item.version, category: item.category, qty: item.qty, unit: item.unit, sourceText: item.sourceText || '' }; }),
       payload: qrPayload(code, fp)
     };
   }
@@ -307,7 +318,7 @@
     try {
       var qr = window.qrcode(0, 'M'); qr.addData(record.payload); qr.make();
       var count = qr.getModuleCount(), scale = Math.max(4, Math.floor(560 / count)), margin = 4 * scale;
-      var size = count * scale + margin * 2, width = 720, height = 900;
+      var size = count * scale + margin * 2, width = 720, height = Math.max(900, 130 + size + 152);
       var canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
       var ctx = canvas.getContext('2d');
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, height);
@@ -323,7 +334,7 @@
       ctx.fillStyle = '#1f2329'; ctx.font = '600 24px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.fillText(record.code, width / 2, y + size + 48);
       ctx.fillStyle = '#4e5969'; ctx.font = '20px "PingFang SC","Microsoft YaHei",sans-serif';
-      ctx.fillText(record.vehicleCount + ' 辆车 · ' + record.taskCount + ' 项任务 · ' + record.itemCount + ' 项物料 · 合计 ' + record.qtyTotal + ' 件', width / 2, y + size + 82);
+      ctx.fillText(record.vehicleCount + ' 辆车 · ' + record.taskCount + ' 项任务 · ' + groupByCategory(record.items).map(function (group) { return group.title + ' ' + group.items.length + ' 项'; }).join(' · '), width / 2, y + size + 82);
       ctx.fillStyle = '#86909c'; ctx.font = '18px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.fillText('生成时间 ' + record.generatedAt + ' · 请出示给仓储人员扫码', width / 2, y + size + 116);
       canvas.toBlob(function (blob) {
@@ -340,10 +351,10 @@
     options = options || {};
     var flags = '';
     if (item.incomplete) flags += '<span class="material-flag error">信息不完整</span>';
-    if (item.qtyDefaulted) flags += '<span class="material-flag warn">数量待核对（按1）</span>';
-    if (item.unitDefaulted) flags += '<span class="material-flag warn">单位待核对（按' + esc(item.unit) + '）</span>';
-    return '<div class="material-row">' +
-      '<div class="material-main"><div class="material-name-line"><strong>' + esc(item.name || '未命名物料') + '</strong><span class="material-qty">×' + esc(item.qty) + '<small>' + esc(item.unit) + '</small></span></div>' +
+    if (item.qtyDefaulted) flags += '<span class="material-flag warn">' + (item.category === 'consumable' ? '用量待确认' : '数量待核对（按1）') + '</span>';
+    if (item.unitDefaulted) flags += '<span class="material-flag warn">' + (item.category === 'consumable' ? '领用单位待确认' : '单位待核对（按' + esc(item.unit) + '）') + '</span>';
+    return '<div class="material-row" data-material-kind="' + (item.category === 'consumable' ? 'consumable' : 'replacement') + '">' +
+      '<div class="material-main"><div class="material-name-line"><strong>' + esc(item.name || '未命名物料') + '</strong><span class="material-qty">' + (item.qty > 0 ? '×' + esc(item.qty) + '<small>' + esc(item.unit || '单位待确认') + '</small>' : '待确认') + '</span></div>' +
       '<div class="material-code">件号 ' + esc(item.partNumber || '—') + ' · 版本 ' + esc(item.version || '—') + '</div>' +
       '<div class="material-source">' + esc(item.sourceSystemsText || item.system || '未记录') + ' · ' + esc(item.sourceItemsText || item.sourceItem || '未记录') + '</div>' +
       (options.showTaskSource && item.sourceText ? '<div class="material-task-source">' + esc(item.sourceText) + '</div>' : '') +
@@ -351,11 +362,16 @@
       '</div></div>';
   }
 
-  function groupTaskMaterials(items) {
-    var map = {}, systems = [];
-    items.forEach(function (item) { if (!map[item.system]) { map[item.system] = []; systems.push(item.system); } map[item.system].push(item); });
-    return systems.map(function (system) {
-      return '<section class="material-system"><h3>' + esc(system) + '<small>' + map[system].length + ' 项</small></h3>' + map[system].map(function (item) { return materialRow(item); }).join('') + '</section>';
+  function groupByCategory(items) {
+    return [{ key: 'replacement', title: '零部件' }, { key: 'consumable', title: '耗材' }].map(function (group) {
+      group.items = items.filter(function (item) { return (item.category === 'consumable' ? 'consumable' : 'replacement') === group.key; });
+      return group;
+    }).filter(function (group) { return group.items.length; });
+  }
+
+  function groupTaskMaterials(items, options) {
+    return groupByCategory(items).map(function (group) {
+      return '<section class="material-system" data-material-category="' + group.key + '"><h3>' + group.title + '<small>' + group.items.length + ' 项 · ' + esc(summarize(group.items).quantityText) + '</small></h3>' + group.items.map(function (item) { return materialRow(item, options); }).join('') + '</section>';
     }).join('');
   }
 
@@ -363,7 +379,7 @@
     var items = taskMaterials(task), summary = summarize(items);
     return '<article class="material-task" data-task-id="' + esc(task.id) + '">' +
       '<header class="material-task-head"><div class="material-task-title"><strong>' + esc(task.plan || task.type || '维护任务') + '</strong><span>' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + ' · 截止 ' + esc(task.deadline || '未记录') + '</span></div><span class="tag ' + esc(task.status) + '">' + esc(task.statusText) + '</span></header>' +
-      '<div class="material-task-meta">' + summary.count + ' 项物料 · 合计 ' + summary.qty + ' ' + esc(summary.unitText) + '</div>' +
+      '<div class="material-task-meta">' + summary.count + ' 项物料 · ' + esc(summary.quantityText) + '</div>' +
       groupTaskMaterials(items) +
       '</article>';
   }
@@ -384,7 +400,7 @@
   function renderTaskHero(task) {
     var hero = document.getElementById('materialsHero');
     hero.innerHTML = '<div class="material-hero-top"><span>' + esc(dateLabel()) + '</span><span>' + esc(project().name) + '</span></div>' +
-      '<div class="material-hero-title">任务级物料清单</div>' +
+      '<div class="material-hero-title">任务作业准备</div>' +
       '<div class="material-hero-sub">' + esc(task.plate || '未登记车牌') + ' · ' + esc(task.network || '未记录') + ' · ' + esc(task.vehicle || '未记录车型') + '</div>' +
       '<div class="material-hero-foot"><span>' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + '</span>' + tag(task.status, task.statusText) + '</div>';
   }
@@ -393,13 +409,13 @@
     var hero = document.getElementById('materialsHero');
     var scopeNote = state.scopeKeys === null ? '仅汇总本人今日未完成任务 · 不含他人与已完成任务' : '当前筛选：' + esc(state.scopeLabel) + ' · ' + state.scopeKeys.length + ' 辆车 · 仅统计该筛选范围';
     hero.innerHTML = '<div class="material-hero-top"><span>' + esc(dateLabel()) + '</span><span>' + esc(project().name) + '</span></div>' +
-      '<div class="material-hero-title">今日领料清单</div>' +
+      '<div class="material-hero-title">' + (state.scopeKeys && state.scopeKeys.length === 1 ? '车辆作业准备' : '今日作业准备') + '</div>' +
       '<div class="material-hero-sub">' + scopeNote + '</div>' +
       '<div class="material-metrics">' +
       '<div><strong>' + data.vehicles.length + '</strong><span>有物料车辆</span></div>' +
       '<div><strong>' + data.tasks.length + '</strong><span>任务</span></div>' +
-      '<div><strong>' + data.summary.count + '</strong><span>物料项</span></div>' +
-      '<div><strong>' + data.summary.qty + '</strong><span>数量合计</span></div>' +
+      '<div><strong>' + data.aggregate.filter(function (item) { return item.category !== 'consumable'; }).length + '</strong><span>零部件项</span></div>' +
+      '<div><strong>' + data.aggregate.filter(function (item) { return item.category === 'consumable'; }).length + '</strong><span>耗材项</span></div>' +
       '</div>';
   }
 
@@ -409,8 +425,18 @@
     el.hidden = false;
     el.innerHTML = '<div class="material-context-head"><div><span class="material-context-label">任务物料</span><strong>' + esc(task.plan || '维护任务') + '</strong></div>' + tag(task.status, task.statusText) + '</div>' +
       '<div class="material-context-meta">' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + ' · 截止 ' + esc(task.deadline || '未记录') + '</div>' +
-      '<div class="material-summary"><div><strong>' + summary.count + '</strong><span>物料项</span></div><div><strong>' + summary.qty + '</strong><span>合计 ' + esc(summary.unitText) + '</span></div><div class="material-summary-status ' + (summary.complete ? 'ok' : 'warn') + '">' + (summary.complete ? '物料信息完整' : '物料信息不完整') + '</div></div>' +
-      '<p class="material-context-note">仅展示动作类型为更换的计划性物料；领料不影响任务开始和检查。</p>';
+      '<div class="material-summary"><div><strong>' + summary.count + '</strong><span>物料项</span></div><div><strong>' + esc(summary.quantityText) + '</strong><span>领用数量</span></div><div class="material-summary-status ' + (summary.complete ? 'ok' : 'warn') + '">' + (summary.complete ? '物料信息完整' : '物料信息不完整') + '</div></div>' +
+      '<p class="material-context-note">零部件与耗材分组展示，请按清单提前备齐。</p>';
+  }
+
+  function renderTools(tasks) {
+    var el = document.getElementById('materialsTools'), seen = {}, tools = [];
+    if (!el) return;
+    tasks.forEach(function (task) {
+      api().taskTools(task).forEach(function (name) { if (!seen[name]) { seen[name] = true; tools.push(name); } });
+    });
+    el.hidden = !tools.length;
+    el.innerHTML = '<h2>工具<span>开始检查前备齐</span></h2><div class="material-tools-list">' + tools.map(function (name) { return '<span>' + esc(name) + '</span>'; }).join('') + '</div>';
   }
 
   function renderTodayToolbar(data) {
@@ -448,11 +474,12 @@
   function renderContent(data) {
     var content = document.getElementById('materialsContent');
     if (state.scope === 'task') return;
+    renderTools(data.allToday.filter(function (task) { return state.vehicle === 'all' || (task.network || task.plate || task.id) === state.vehicle; }));
     if (!data.tasks.length) {
       if (state.scopeKeys !== null) {
-        content.innerHTML = emptyBlock('当前筛选范围无需领取物料', data.allToday.length ? '当前筛选车辆有未完成任务，但均不涉及计划性更换物料。' : '当前筛选范围暂无本人未完成的维护任务。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回调整筛选</a>');
+        content.innerHTML = emptyBlock('当前筛选范围无需领取物料', data.allToday.length ? '当前任务均未配置更换配件或作业耗材。' : '当前筛选范围暂无本人未完成的维护任务。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回调整筛选</a>');
       } else {
-        content.innerHTML = emptyBlock('今日无需领取物料', data.allToday.length ? '今日有维护任务，但均不涉及计划性更换物料。' : '今日暂无本人未完成的维护任务。');
+        content.innerHTML = emptyBlock('今日无需领取物料', data.allToday.length ? '今日任务均未配置更换配件或作业耗材。' : '今日暂无本人未完成的维护任务。');
       }
       return;
     }
@@ -461,7 +488,7 @@
       var list = state.vehicle === 'all' ? data.aggregate : aggregateTasks(tasks);
       list = list.filter(function (item) { return matchItem(item, state.q, null); });
       if (!list.length) { content.innerHTML = emptyBlock('没有匹配的物料', '请调整搜索关键词或车辆筛选。', '<button type="button" class="material-reset" data-reset-material-filter>清除筛选</button>'); return; }
-      content.innerHTML = '<div class="material-agg-head"><span>按件号 + 版本合并</span><b>' + list.length + ' 项 · 合计 ' + summarize(list).qty + ' ' + esc(summarize(list).unitText) + '</b></div><div class="material-agg-list">' + list.map(function (item) { return materialRow(item, { showTaskSource: true }); }).join('') + '</div>';
+      content.innerHTML = '<div class="material-agg-head"><span>同类物料按件号、版本与单位合并</span><b>' + list.length + ' 项</b></div><div class="material-agg-list">' + groupTaskMaterials(list, { showTaskSource: true }) + '</div>';
       return;
     }
     var shownTasks = filteredTasks(data);
@@ -479,10 +506,10 @@
     var items = taskMaterials(task), content = document.getElementById('materialsContent'), bar = document.getElementById('materialsBar');
     document.getElementById('materialsToolbar').hidden = true;
     if (!items.length) {
-      content.innerHTML = emptyBlock('当前任务无需领取物料', '该任务没有动作类型为更换的检查项。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回任务详情</a>');
+      content.innerHTML = emptyBlock('当前任务无需领取物料', '该任务未配置更换配件或作业耗材。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回任务详情</a>');
       bar.hidden = true; return;
     }
-    content.innerHTML = '<div class="material-task-detail-head"><span>计划性更换物料</span><b>' + summarize(items).count + ' 项</b></div>' + groupTaskMaterials(items);
+    content.innerHTML = '<div class="material-task-detail-head"><span>零部件与耗材</span><b>' + summarize(items).count + ' 项</b></div>' + groupTaskMaterials(items);
     var check = canGenerateTask(task);
     bar.hidden = false;
     bar.innerHTML = check.ok ? '<div class="material-bar-hint">生成后请出示给仓储人员扫码领取</div><button type="button" class="primary material-generate" data-generate>生成领料二维码</button>' : '<div class="material-readonly">' + esc(check.reason) + '</div>';
@@ -505,17 +532,21 @@
         document.getElementById('materialsContext').hidden = true;
         document.getElementById('materialsToolbar').hidden = true;
         document.getElementById('materialsBar').hidden = true;
+        document.getElementById('materialsTools').hidden = true;
+        document.getElementById('materialsHeading').hidden = true;
         document.getElementById('materialsContent').innerHTML = emptyBlock('任务不存在', '任务不存在或不属于当前项目。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回</a>');
         return;
       }
       renderTaskHero(task);
       var items = taskMaterials(task);
       renderTaskContext(task, items);
+      renderTools([task]);
       renderTaskContent(task);
       return;
     }
     var data = todayData(scopeTasks());
     state.data = data;
+    renderTools(data.allToday);
     renderTodayHero(data);
     document.getElementById('materialsContext').hidden = true;
     if (data.tasks.length) { renderTodayToolbar(data); renderContent(data); } else { document.getElementById('materialsToolbar').hidden = true; renderContent(data); }
@@ -527,16 +558,19 @@
     var sheet = document.getElementById('qrSheet');
     var scopeText = record.scope === 'today' ? '今日级物料清单' : '任务级物料清单';
     if (record.scopeLabel) scopeText += ' · ' + record.scopeLabel;
-    var items = record.items.slice(0, 3).map(function (item) { return '<span class="qr-item-chip">' + esc(item.name) + ' ×' + esc(item.qty) + '</span>'; }).join('');
-    if (record.items.length > 3) items += '<span class="qr-item-chip more">另有 ' + (record.items.length - 3) + ' 项</span>';
+    var items = groupByCategory(record.items).map(function (group) {
+      var chips = group.items.slice(0, 3).map(function (item) { return '<span class="qr-item-chip">' + esc(item.name) + ' ×' + esc(item.qty) + ' ' + esc(item.unit) + '</span>'; }).join('');
+      if (group.items.length > 3) chips += '<span class="qr-item-chip more">另有 ' + (group.items.length - 3) + ' 项</span>';
+      return '<section class="qr-material-group" data-qr-category="' + group.key + '"><h3>' + group.title + '<span>' + group.items.length + ' 项</span></h3><div class="qr-items">' + chips + '</div></section>';
+    }).join('');
     sheet.innerHTML = '<section class="material-sheet" role="dialog" aria-modal="true" aria-labelledby="qrTitle">' +
       '<div class="sheet-handle"></div>' +
       '<div class="material-sheet-head"><div><span class="material-sheet-kicker">领料凭证</span><h2 id="qrTitle">' + scopeText + '</h2></div><button type="button" class="material-sheet-close" data-qr-close aria-label="关闭">×</button></div>' +
       '<div class="qr-frame" id="materialQrCanvas"></div>' +
       '<div class="qr-code">清单编号 <b>' + esc(record.code) + '</b><span class="qr-status">' + ICON.check + '已生成 · 待出示</span></div>' +
       '<div class="qr-check">校验码 ' + esc(String(record.payload).split('|C:')[1] || '—') + '</div>' +
-      '<div class="qr-meta"><span>' + record.vehicleCount + ' 辆车</span><span>' + record.taskCount + ' 个任务</span><span>' + record.itemCount + ' 项物料</span><span>合计 ' + record.qtyTotal + ' 件</span></div>' +
-      '<div class="qr-items">' + items + '</div>' +
+      '<div class="qr-meta"><span>' + record.vehicleCount + ' 辆车</span><span>' + record.taskCount + ' 个任务</span><span>' + record.itemCount + ' 项物料</span><span>' + esc(record.quantityText || '') + '</span></div>' +
+      items +
       (record.previousCode ? '<div class="qr-warning">原二维码 ' + esc(record.previousCode) + ' 对应清单已更新，请使用本次生成的二维码。</div>' : '') +
       '<p class="qr-tip">' + (record.scopeLabel ? '本清单仅包含当前筛选（' + esc(record.scopeLabel) + '）范围内的车辆。' : '') + '请出示给仓储人员扫码领取，建议当日使用。本期仅生成凭证，不记录核销结果。</p>' +
       '<div class="qr-actions"><button type="button" class="secondary" data-qr-close>关闭</button><button type="button" class="primary" data-qr-save>保存二维码</button></div>' +
@@ -617,12 +651,14 @@
     state.scopeKeys = params.has('vehicles') ? (params.get('vehicles') || '').split(',').filter(Boolean) : null;
     state.scopeLabel = params.has('vehicles') ? (params.get('scopeLabel') || '筛选范围').slice(0, 20) : '';
     var current = api();
-    TopCapsule.mount(document.getElementById('capsule'), { title: state.scope === 'task' ? '任务物料清单' : '今日物料清单', back: goBack, onExit: goBack });
+    TopCapsule.mount(document.getElementById('capsule'), { title: '作业准备', back: goBack, onExit: goBack });
     if (!current || !ALLOWED.includes(current.role)) {
       document.getElementById('materialsHero').innerHTML = '';
       document.getElementById('materialsContext').hidden = true;
       document.getElementById('materialsToolbar').hidden = true;
       document.getElementById('materialsBar').hidden = true;
+      document.getElementById('materialsTools').hidden = true;
+      document.getElementById('materialsHeading').hidden = true;
       document.getElementById('materialsContent').innerHTML = emptyBlock('当前角色没有物料清单权限', '请选择项目经理或应急运维员后查看。', '<a class="material-reset" href="city-steward-home.html?choose=1">选择工作角色</a>');
       return;
     }
@@ -636,6 +672,7 @@
     taskMaterials: taskMaterials,
     summarize: summarize,
     aggregateTasks: aggregateTasks,
+    groupByCategory: groupByCategory,
     todayTasks: todayTasks,
     todayData: todayData,
     canGenerateTask: canGenerateTask,

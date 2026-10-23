@@ -2613,6 +2613,10 @@
     }
 
     function notifyExecutionShell(executing) {
+        try {
+            if (executing) sessionStorage.setItem('cityStewardExecutingMapRole', 'inspector');
+            else if (sessionStorage.getItem('cityStewardExecutingMapRole') === 'inspector') sessionStorage.removeItem('cityStewardExecutingMapRole');
+        } catch (e) {}
         if (window.parent && window.parent !== window) {
             window.parent.postMessage({ type: 'inspectionExecuting', value: executing }, '*');
         }

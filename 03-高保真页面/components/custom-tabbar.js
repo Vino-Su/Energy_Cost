@@ -15,8 +15,9 @@
     var MAX_BIZ_TABS = 4;            // 业务 Tab 上限（含首页位）
     var MIN_BIZ_TABS = 1;            // 除更多外至少保留1个
     var LEGACY_STORAGE_KEY = 'ctabConfig';
-    var STORAGE_PREFIX = 'ctabConfig.role.'; // 按角色保存，公共功能同样可配置
-    var loadedRoleId = null;
+    var STORAGE_PREFIX = 'ctabConfig.user.'; // 按用户保存；角色并集只影响可用功能范围
+    var USER_SCOPE_KEY = 'user';
+    var loadedScopeKey = USER_SCOPE_KEY;
 
     // 当前业务 Tab 顺序（funcKey 数组，第一位为首页位）
     var bizTabs = [];
@@ -31,44 +32,60 @@
     // ===== 工具 =====
     function deepCopy(arr) { return arr.slice(); }
     function getFunc(funcKey) { return TabAppsData.getFunction(funcKey); }
-    function currentRoleId() { return window.CityStewardRole ? CityStewardRole.getCurrentRole().id : 'driver'; }
-    function storageKey(roleId) { return STORAGE_PREFIX + encodeURIComponent(roleId); }
-    function normalizeTabs(arr, roleId) {
+    function currentRoleIds() {
+        if (window.CityStewardRole && CityStewardRole.getCurrentProjectRoles) {
+            return CityStewardRole.getCurrentProjectRoles().map(function (role) { return role.id; });
+        }
+        return window.CityStewardRole ? [CityStewardRole.getCurrentRole().id] : ['driver'];
+    }
+    function storageKey(scopeKey) { return STORAGE_PREFIX + encodeURIComponent(scopeKey || USER_SCOPE_KEY); }
+    function normalizeTabs(arr) {
+        var roleIds = currentRoleIds();
         var clean = [];
         if (Array.isArray(arr)) arr.forEach(function (key) {
-            if (typeof key === 'string' && clean.indexOf(key) < 0 && TabAppsData.getFunction(key, roleId)) clean.push(key);
+            if (typeof key === 'string' && clean.indexOf(key) < 0 && TabAppsData.getFunction(key, roleIds)) clean.push(key);
         });
         return clean.length ? clean.slice(0, MAX_BIZ_TABS) : TabAppsData.getDefaultTabs().slice();
     }
 
-    // 将旧版混合业务配置一次性分配至已注册角色；新角色自然使用默认配置。
+    // 将旧版按角色保存的配置合并为用户级配置；角色切换不再切换底部 Tab 集合。
     function migrateStorage() {
         try {
             if (sessionStorage.getItem(STORAGE_PREFIX + 'migrated') === '1') return;
-            var raw = sessionStorage.getItem(LEGACY_STORAGE_KEY);
-            var legacy = raw ? JSON.parse(raw) : null;
-            if (Array.isArray(legacy)) {
-                var roles = window.CityStewardRole ? CityStewardRole.getRoles() : [{ id: currentRoleId() }];
-                roles.forEach(function (role) {
-                    if (!sessionStorage.getItem(storageKey(role.id))) {
-                        sessionStorage.setItem(storageKey(role.id), JSON.stringify(normalizeTabs(legacy, role.id)));
-                    }
-                });
+            var merged = [];
+            var legacyKeys = [];
+            var legacy = sessionStorage.getItem(LEGACY_STORAGE_KEY);
+            if (legacy) {
+                var legacyArr = JSON.parse(legacy);
+                if (Array.isArray(legacyArr)) merged = merged.concat(legacyArr);
             }
+            for (var i = 0; i < sessionStorage.length; i++) {
+                var key = sessionStorage.key(i);
+                if (key && key.indexOf('ctabConfig.role.') === 0) {
+                    var arr = JSON.parse(sessionStorage.getItem(key) || '[]');
+                    if (Array.isArray(arr)) merged = merged.concat(arr);
+                    legacyKeys.push(key);
+                }
+            }
+            if (!sessionStorage.getItem(storageKey(USER_SCOPE_KEY)) && merged.length) {
+                sessionStorage.setItem(storageKey(USER_SCOPE_KEY), JSON.stringify(normalizeTabs(merged)));
+            }
+            sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+            legacyKeys.forEach(function (key) { sessionStorage.removeItem(key); });
             sessionStorage.setItem(STORAGE_PREFIX + 'migrated', '1');
         } catch (e) {}
     }
 
     // sessionStorage 持久化（跨页共享配置）
     function saveStorage() {
-        try { sessionStorage.setItem(storageKey(loadedRoleId || currentRoleId()), JSON.stringify(bizTabs)); } catch (e) {}
+        try { sessionStorage.setItem(storageKey(loadedScopeKey), JSON.stringify(bizTabs)); } catch (e) {}
     }
     function loadStorage() {
         try {
-            var raw = sessionStorage.getItem(storageKey(loadedRoleId || currentRoleId()));
+            var raw = sessionStorage.getItem(storageKey(loadedScopeKey));
             if (!raw) return null;
             var arr = JSON.parse(raw);
-            if (Array.isArray(arr)) return normalizeTabs(arr, loadedRoleId || currentRoleId());
+            if (Array.isArray(arr)) return normalizeTabs(arr);
         } catch (e) {}
         return null;
     }
@@ -381,29 +398,28 @@
         barEl = options.barEl || document.querySelector('.ctab-bar');
         if (!barEl) return;
 
-        loadedRoleId = currentRoleId();
+        loadedScopeKey = USER_SCOPE_KEY;
         migrateStorage();
-        // 初始业务 Tab：恢复当前角色配置，过滤已删除或不适用的功能
+        // 初始业务 Tab：恢复用户级配置，过滤当前项目角色并集下不适用的功能
         var saved = loadStorage();
-        bizTabs = normalizeTabs(saved || TabAppsData.getDefaultTabs(), loadedRoleId);
+        bizTabs = normalizeTabs(saved || TabAppsData.getDefaultTabs());
         // 高亮：优先用调用方指定的 activeKey（当前页对应功能），否则高亮首页位
         activeKey = options.activeKey && getFunc(options.activeKey) ? options.activeKey : bizTabs[0] || null;
 
         renderBar();
     }
 
-    window.addEventListener('city-steward-role-change', function () {
-        var nextRoleId = currentRoleId();
-        if (!barEl || nextRoleId === loadedRoleId) return;
-        // 放弃当前编辑快照，恢复后再载入新角色，避免写入其他角色的配置。
+    function refreshForContext() {
+        if (!barEl) return;
+        // 放弃当前编辑快照，按新项目角色并集重新过滤用户配置。
         closeSheet();
-        loadedRoleId = nextRoleId;
-        migrateStorage();
-        bizTabs = normalizeTabs(loadStorage() || TabAppsData.getDefaultTabs(), loadedRoleId);
+        bizTabs = normalizeTabs(loadStorage() || TabAppsData.getDefaultTabs());
         activeKey = bizTabs[0] || null;
         renderBar();
         renderSheetFunctions();
-    });
+    }
+    window.addEventListener('projectChanged', refreshForContext);
+    window.addEventListener('city-steward-role-change', refreshForContext);
 
     // 暴露 API
     window.CustomTabbar = {

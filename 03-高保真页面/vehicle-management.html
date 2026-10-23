@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>城市管家 - 驾驶员</title>
+    <title>城市管家</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="components/app-common.css">
     <link rel="stylesheet" href="components/top-capsule.css">
@@ -11,7 +11,6 @@
     <script src="components/vehicle-demo-state.js"></script>
     <script src="components/app-common.js"></script>
     <script src="components/city-steward-role.js"></script>
-    <script>CityStewardRole.setRole('driver');</script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html {
@@ -29,13 +28,11 @@
             overflow: hidden;
         }
         button, a { -webkit-tap-highlight-color: transparent; font: inherit; }
-        /* 项目与角色合并到现有胶囊行，保持单行上下文，避免额外占用首屏空间。 */
+        /* 顶部胶囊只承载项目上下文；角色只在地图页作为场景切换。 */
         #js-capsule { position: fixed; top: 0; left: 0; right: 0; z-index: 1100; max-width: 375px; margin: 0 auto; background: #ffffff; }
         #js-capsule .tc-bar { position: relative; }
-        #js-capsule .tc-title.tc-context-trigger { position: absolute; left: 64px; right: 112px; min-width: 0; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; cursor: pointer; font-size: 14px; }
+        #js-capsule .tc-title.tc-context-trigger { position: absolute; left: 64px; right: 112px; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; overflow: hidden; cursor: pointer; font-size: 14px; }
         .tc-context-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tc-context-divider { flex: none; color: #00000040; }
-        .tc-context-role { flex: none; max-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1677ff; font-weight: 500; }
         .tc-context-chevron { width: 13px; height: 13px; flex: none; color: #00000073; }
         .tc-context-trigger:active { opacity: .7; }
         .context-picker-overlay { position: fixed; inset: 0; z-index: 3200; display: none; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.5); }
@@ -50,6 +47,38 @@
         .context-picker__option + .context-picker__option { margin-top: 8px; }
         .context-picker__option.is-current { border-color: #1677ff; background: #e6f4ff; color: #1677ff; }
         .context-picker__check { color: #1677ff; font-size: 16px; }
+        .context-picker__copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .context-picker__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .context-picker__meta { color: #00000073; font-size: 12px; line-height: 18px; }
+        .context-picker__option.is-current .context-picker__meta { color: #1677ffb3; }
+
+        /* ===== 地图角色场景切换（互斥） ===== */
+        .map-scene-bar { position: absolute; top: 10px; left: 0; right: 0; z-index: 20; display: flex; justify-content: flex-end; padding: 0 12px; pointer-events: none; }
+        .map-scene-bar[hidden] { display: none; }
+        .map-scene-dropdown { position: relative; pointer-events: auto; }
+        .map-scene-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px 0 14px; border: 0; border-radius: 999px; background: rgba(255,255,255,.96); box-shadow: 0 2px 10px rgba(0,0,0,.14); color: #1677ff; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .map-scene-trigger:active { opacity: .85; }
+        .map-scene-trigger__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #faad14; }
+        .map-scene-trigger__dot[hidden] { display: none; }
+        .map-scene-trigger__chevron { width: 14px; height: 14px; flex: none; color: #00000073; transition: transform .15s; }
+        .map-scene-trigger[aria-expanded="true"] .map-scene-trigger__chevron { transform: rotate(180deg); }
+        .map-scene-menu { position: absolute; top: calc(100% + 6px); right: 0; min-width: 148px; padding: 6px; border-radius: 12px; background: #ffffff; box-shadow: 0 6px 24px rgba(0,0,0,.18); display: none; }
+        .map-scene-menu.show { display: block; }
+        .map-scene-option { width: 100%; min-height: 38px; padding: 0 10px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 8px; background: transparent; color: #000000d9; font-size: 14px; text-align: left; white-space: nowrap; cursor: pointer; }
+        .map-scene-option + .map-scene-option { margin-top: 2px; }
+        .map-scene-option.active { background: #e6f4ff; color: #1677ff; font-weight: 600; }
+        .map-scene-option__label { flex: 1; }
+        .map-scene-option__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #faad14; }
+        .map-scene-option__dot[hidden] { display: none; }
+        .map-scene-option__check { width: 16px; flex: none; color: #1677ff; font-size: 14px; }
+        .map-frame-stack { position: absolute; inset: 0; }
+        .map-frame-stack.menu-open .map-frame { pointer-events: none; }
+        .map-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #eef2f5; }
+        .map-frame.active { display: block; }
+        .map-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: #00000073; background: #f7f9fb; }
+        .map-empty[hidden] { display: none; }
+        .map-empty strong { color: #000000d9; font-size: 15px; }
+        #tab-map[hidden], #serviceMenu[hidden] { display: none; }
 
         /* ===== 应用外壳（模式 A：独立应用） ===== */
         .app-shell {
@@ -80,7 +109,6 @@
             width: 100%;
             height: 100%;
             border: 0;
-            display: block;
             background: #eef2f5;
         }
 
@@ -254,14 +282,22 @@
 <body>
     <div id="js-capsule" data-top-capsule aria-label="当前工作上下文"></div>
     <div class="app-shell">
-        <!-- 地图 Tab（默认）：嵌入地图工作台 -->
+        <!-- 地图 Tab（默认）：同一入口下按角色场景互斥呈现 -->
         <section id="panel-map" class="tab-panel active" role="tabpanel" aria-label="地图">
-            <iframe id="mapFrame" src="about:blank" title="地图工作台"></iframe>
+            <div class="map-scene-bar" id="mapSceneBar" role="tablist" aria-label="地图角色" hidden></div>
+            <div class="map-frame-stack">
+                <iframe class="map-frame" id="mapFrameDriver" data-scene="driver" src="about:blank" title="驾驶员地图"></iframe>
+                <iframe class="map-frame" id="mapFrameInspector" data-scene="inspector" src="about:blank" title="巡查员地图"></iframe>
+            </div>
+            <div class="map-empty" id="mapEmpty" hidden>
+                <strong>当前角色无需使用地图</strong>
+                <span>请前往服务页处理任务，或切换项目后重试。</span>
+            </div>
         </section>
 
         <!-- 服务 Tab：子功能入口 -->
         <section id="panel-service" class="tab-panel" role="tabpanel" aria-label="服务">
-            <div class="content-area">
+            <div class="content-area" id="serviceMenu" hidden>
                 <!-- 任务管理 -->
                 <div class="section-title">任务管理</div>
                 <div class="module-grid">
@@ -348,16 +384,12 @@
     <div class="context-picker-overlay" id="contextPicker" role="dialog" aria-modal="true" aria-labelledby="contextPickerTitle">
         <section class="context-picker">
             <div class="context-picker__head">
-                <h2 class="context-picker__title" id="contextPickerTitle">切换项目与角色</h2>
+                <h2 class="context-picker__title" id="contextPickerTitle">切换项目</h2>
                 <button type="button" class="context-picker__close" id="contextPickerClose" aria-label="关闭">×</button>
             </div>
             <div class="context-picker__group">
                 <span class="context-picker__label">项目</span>
                 <div id="contextProjectOptions"></div>
-            </div>
-            <div class="context-picker__group">
-                <span class="context-picker__label">角色</span>
-                <div id="contextRoleOptions"></div>
             </div>
         </section>
     </div>
@@ -394,61 +426,79 @@
         var contextPicker = document.getElementById('contextPicker');
         var contextTitle = null;
         var contextProject = null;
-        var contextRole = null;
+        var activeScene = null;
+        var currentTab = 'map';
+        var sceneMenuOpen = false;
+
         function currentProject() {
-            return window.CityStewardCommon && CityStewardCommon.getCurrentProject ? CityStewardCommon.getCurrentProject() : { name: '深圳南山智慧环卫项目' };
+            return window.CityStewardCommon && CityStewardCommon.getCurrentProject ? CityStewardCommon.getCurrentProject() : { id: 'sz-ns', name: '深圳南山智慧环卫项目' };
+        }
+        function currentProjectRoles() {
+            return CityStewardRole.getRolesForProject(currentProject().id);
+        }
+        function currentMapRoles() {
+            return CityStewardRole.getMapRoles(currentProject().id);
+        }
+        function activeMapFrame() {
+            if (!activeScene) return null;
+            return document.querySelector('.map-frame[data-scene="' + activeScene + '"]');
         }
         function updateContextTitle() {
             if (!contextTitle) return;
             var project = currentProject();
-            var role = CityStewardRole.getCurrentRole();
             contextTitle.querySelector('.tc-context-project').textContent = project.name;
-            contextTitle.querySelector('.tc-context-role').textContent = role.name;
-            contextTitle.setAttribute('aria-label', '当前项目：' + project.name + '，当前角色：' + role.name + '，点击切换');
+            contextTitle.setAttribute('aria-label', '当前项目：' + project.name + '，点击切换项目');
         }
         function closeContextPicker() {
             if (!contextPicker) return;
             contextPicker.classList.remove('show');
             document.body.style.overflow = '';
         }
-        function renderContextOptions() {
-            if (!contextProject || !contextRole) return;
+        function renderProjectOptions() {
+            if (!contextProject) return;
             var activeProject = currentProject();
-            contextProject.innerHTML = '';
+            contextProject.textContent = '';
             CityStewardCommon.getProjects().forEach(function (project) {
+                var roles = CityStewardRole.getRolesForProject(project.id);
                 var button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'context-picker__option' + (project.id === activeProject.id ? ' is-current' : '');
-                button.innerHTML = '<span></span><span class="context-picker__check" aria-hidden="true"></span>';
-                button.firstChild.textContent = project.name;
-                if (project.id === activeProject.id) button.lastChild.textContent = '✓';
-                button.addEventListener('click', function () {
-                    CityStewardCommon.setCurrentProject(project);
-                    updateContextTitle();
-                    renderContextOptions();
-                });
+                button.innerHTML = '<span class="context-picker__copy"><span class="context-picker__name"></span><span class="context-picker__meta"></span></span><span class="context-picker__check" aria-hidden="true"></span>';
+                button.querySelector('.context-picker__name').textContent = project.name;
+                button.querySelector('.context-picker__meta').textContent = roles.length ? '可用角色：' + roles.map(function (role) { return role.name; }).join('、') : '当前项目暂无可用角色';
+                button.querySelector('.context-picker__check').textContent = project.id === activeProject.id ? '✓' : '';
+                button.addEventListener('click', function () { switchProject(project); });
                 contextProject.appendChild(button);
             });
-            var activeRole = CityStewardRole.getCurrentRole();
-            contextRole.innerHTML = '';
-            CityStewardRole.getRoles().forEach(function (role) {
-                var button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'context-picker__option' + (role.id === activeRole.id ? ' is-current' : '');
-                button.innerHTML = '<span></span><span class="context-picker__check" aria-hidden="true"></span>';
-                button.firstChild.textContent = role.name;
-                if (role.id === activeRole.id) button.lastChild.textContent = '✓';
-                button.addEventListener('click', function () {
-                    closeContextPicker();
-                    if (role.id === activeRole.id) return;
-                    CityStewardRole.setRole(role.id);
-                    window.location.href = CityStewardRole.getWorkspaceUrl(role.id, 'map');
-                });
-                contextRole.appendChild(button);
-            });
+        }
+        function switchProject(project) {
+            if (project.id === currentProject().id) { closeContextPicker(); return; }
+            var previousScene = activeScene;
+            CityStewardCommon.setCurrentProject(project);
+            closeContextPicker();
+            var mapRoles = currentMapRoles();
+            if (previousScene && !mapRoles.some(function (role) { return role.id === previousScene; })) {
+                // 当前地图场景在新项目中不可用：按确认规则回到首页。
+                window.location.href = 'city-steward-home.html';
+                return;
+            }
+            updateContextTitle();
+            renderServiceMenu();
+            updateTabVisibility();
+            if (!mapRoles.length) {
+                switchTab('service');
+                return;
+            }
+            if (!activeScene) {
+                var nextScene = CityStewardRole.getDefaultMapScene(currentProject().id);
+                if (nextScene) activateScene(nextScene);
+            } else {
+                // 场景在新项目下仍可用：记忆为新项目的当前场景，并复用已加载的地图状态。
+                activateScene(activeScene);
+            }
         }
         function openContextPicker() {
-            renderContextOptions();
+            renderProjectOptions();
             contextPicker.classList.add('show');
             document.body.style.overflow = 'hidden';
             document.getElementById('contextPickerClose').focus();
@@ -456,21 +506,21 @@
         function mountContextCapsule() {
             if (!window.TopCapsule) return;
             window.TopCapsule.mount(document.getElementById('js-capsule'), {
-                title: '当前工作上下文',
+                title: '当前项目',
                 back: function () { requestExit(); },
                 moreItems: [
-                    { label: '刷新服务', action: function () { switchTab('service'); document.getElementById('panel-service').scrollTop = 0; } },
+                    { label: '刷新服务', action: function () { renderServiceMenu(); switchTab('service'); document.getElementById('panel-service').scrollTop = 0; } },
                     { label: '退出城市管家', action: function () { requestExit(); } }
                 ],
                 onExit: function () { requestExit(); }
             });
             contextProject = document.getElementById('contextProjectOptions');
-            contextRole = document.getElementById('contextRoleOptions');
             contextTitle = document.querySelector('#js-capsule .tc-title');
             contextTitle.classList.add('tc-context-trigger');
             contextTitle.setAttribute('role', 'button');
             contextTitle.setAttribute('tabindex', '0');
-            contextTitle.innerHTML = '<span class="tc-context-project"></span><span class="tc-context-divider">·</span><span class="tc-context-role"></span><svg class="tc-context-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"/></svg>';
+            contextTitle.setAttribute('aria-haspopup', 'dialog');
+            contextTitle.innerHTML = '<span class="tc-context-project"></span><svg class="tc-context-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"/></svg>';
             contextTitle.addEventListener('click', openContextPicker);
             contextTitle.addEventListener('keydown', function (event) { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openContextPicker(); } });
             updateContextTitle();
@@ -478,6 +528,159 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountContextCapsule); else mountContextCapsule();
         document.getElementById('contextPickerClose').addEventListener('click', closeContextPicker);
         contextPicker.addEventListener('click', function (event) { if (event.target === contextPicker) closeContextPicker(); });
+
+        /* ===== 地图角色场景：互斥切换，保留底图与各场景自身状态 ===== */
+        function renderSceneBar() {
+            var bar = document.getElementById('mapSceneBar');
+            if (!bar) return;
+            var roles = currentMapRoles();
+            bar.textContent = '';
+            var stack = document.querySelector('.map-frame-stack');
+            if (stack) stack.classList.remove('menu-open');
+            if (roles.length < 2) { bar.hidden = true; sceneMenuOpen = false; return; }
+            bar.hidden = false;
+            if (stack) stack.classList.toggle('menu-open', sceneMenuOpen);
+            renderSceneDropdown(bar, roles);
+        }
+        // 存在多个地图角色时统一使用下拉框选择，避免入口随角色数量变化而改变形态。
+        function renderSceneDropdown(bar, roles) {
+            var executingRole = CityStewardRole.getExecutingMapRole();
+            var activeRole = roles.find(function (role) { return role.id === activeScene; }) || roles[0];
+            var wrap = document.createElement('div');
+            wrap.className = 'map-scene-dropdown';
+            var trigger = document.createElement('button');
+            trigger.type = 'button';
+            trigger.className = 'map-scene-trigger';
+            trigger.setAttribute('aria-haspopup', 'listbox');
+            trigger.setAttribute('aria-expanded', sceneMenuOpen ? 'true' : 'false');
+            trigger.setAttribute('aria-label', '切换地图角色，当前：' + activeRole.name);
+            trigger.innerHTML = '<span class="map-scene-trigger__label"></span><span class="map-scene-trigger__dot" hidden title="任务执行中"></span><svg class="map-scene-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"/></svg>';
+            trigger.querySelector('.map-scene-trigger__label').textContent = activeRole.name;
+            if (executingRole) trigger.querySelector('.map-scene-trigger__dot').hidden = false;
+            trigger.addEventListener('click', function (event) {
+                event.stopPropagation();
+                sceneMenuOpen = !sceneMenuOpen;
+                renderSceneBar();
+            });
+            wrap.appendChild(trigger);
+
+            var menu = document.createElement('div');
+            menu.className = 'map-scene-menu' + (sceneMenuOpen ? ' show' : '');
+            menu.setAttribute('role', 'listbox');
+            menu.setAttribute('aria-label', '地图角色');
+            roles.forEach(function (role) {
+                var option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'map-scene-option' + (role.id === activeScene ? ' active' : '');
+                option.setAttribute('role', 'option');
+                option.setAttribute('aria-selected', role.id === activeScene ? 'true' : 'false');
+                option.dataset.scene = role.id;
+                option.innerHTML = '<span class="map-scene-option__label"></span><span class="map-scene-option__dot" hidden title="任务执行中"></span><span class="map-scene-option__check"></span>';
+                option.querySelector('.map-scene-option__label').textContent = role.name;
+                if (executingRole === role.id) option.querySelector('.map-scene-option__dot').hidden = false;
+                option.querySelector('.map-scene-option__check').textContent = role.id === activeScene ? '✓' : '';
+                option.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    sceneMenuOpen = false;
+                    activateScene(role.id);
+                    switchTab('map');
+                });
+                menu.appendChild(option);
+            });
+            wrap.appendChild(menu);
+            bar.appendChild(wrap);
+        }
+        document.addEventListener('click', function (event) {
+            if (!sceneMenuOpen) return;
+            var bar = document.getElementById('mapSceneBar');
+            if (bar && bar.contains(event.target)) return;
+            sceneMenuOpen = false;
+            renderSceneBar();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || !sceneMenuOpen) return;
+            sceneMenuOpen = false;
+            renderSceneBar();
+        });
+        function ensureSceneFrame(sceneId) {
+            var role = CityStewardRole.getRole(sceneId);
+            if (!role || !role.mapPage) return;
+            var frame = document.querySelector('.map-frame[data-scene="' + sceneId + '"]');
+            if (!frame) {
+                // 角色地图场景按需创建，支持后续扩展更多地图角色。
+                var stack = document.querySelector('.map-frame-stack');
+                if (!stack) return;
+                frame = document.createElement('iframe');
+                frame.className = 'map-frame';
+                frame.id = 'mapFrame-' + sceneId;
+                frame.dataset.scene = sceneId;
+                frame.title = role.name + '地图';
+                stack.appendChild(frame);
+            }
+            if (frame.dataset.loaded === '1') return;
+            var params = new URLSearchParams();
+            params.set('embedded', '1');
+            params.set('project', currentProject().id);
+            params.set('scene', sceneId);
+            var source = new URLSearchParams(location.search);
+            ['from', 'taskId', 'action', 'task', 'sheet'].forEach(function (key) {
+                var value = source.get(key);
+                if (value) params.set(key, value);
+            });
+            frame.dataset.loaded = '1';
+            frame.src = role.mapPage + '?' + params.toString();
+            frame.addEventListener('load', function () {
+                setTimeout(syncExecutingState, 60);
+            });
+        }
+        function activateScene(sceneId) {
+            var role = currentMapRoles().find(function (item) { return item.id === sceneId; });
+            if (!role) return;
+            activeScene = sceneId;
+            CityStewardRole.setSceneRole(sceneId);
+            // 仅在服务页时不预加载地图，避免无谓的后台资源消耗；切回地图时再加载。
+            if (currentTab === 'map') ensureSceneFrame(sceneId);
+            document.querySelectorAll('.map-frame').forEach(function (frame) {
+                frame.classList.toggle('active', frame.dataset.scene === sceneId);
+            });
+            var empty = document.getElementById('mapEmpty');
+            if (empty) empty.hidden = true;
+            if (currentTab === 'map') {
+                var url = new URL(location.href);
+                url.searchParams.set('scene', sceneId);
+                history.replaceState(null, '', url.href);
+            }
+            renderSceneBar();
+        }
+        function renderServiceMenu() {
+            var target = document.getElementById('serviceMenu');
+            if (!target || !window.CityStewardServices) return;
+            CityStewardServices.mount(target, currentProjectRoles().map(function (role) { return role.id; }));
+            target.hidden = false;
+        }
+        function updateTabVisibility() {
+            var hasMap = currentMapRoles().length > 0;
+            var mapTab = document.getElementById('tab-map');
+            if (mapTab) mapTab.hidden = !hasMap;
+        }
+        function syncExecutingState() {
+            askIframeExecuting(function (executing) {
+                document.body.classList.toggle('is-executing', !!executing);
+            });
+            renderSceneBar();
+        }
+        window.addEventListener('message', function (event) {
+            var data = event.data || {};
+            if (data.type !== 'inspectionExecuting' && data.type !== 'executingStatus') return;
+            var frame = Array.prototype.find.call(document.querySelectorAll('.map-frame'), function (item) {
+                return item.contentWindow === event.source;
+            });
+            if (!frame) return;
+            if (data.value) CityStewardRole.setExecutingMapRole(frame.dataset.scene);
+            else if (CityStewardRole.getExecutingMapRole() === frame.dataset.scene) CityStewardRole.clearExecutingMapRole(frame.dataset.scene);
+            renderSceneBar();
+        });
+        window.addEventListener('city-steward-executing-change', renderSceneBar);
         /* ===== 演示态透传（便于自测绑定/未绑定） ===== */
         (function () {
             var params = new URLSearchParams(location.search);
@@ -492,15 +695,24 @@
 
         /* ===== Tab 切换 ===== */
         function switchTab(name) {
-            document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
-            var panel = document.getElementById('panel-' + name);
-            if (panel) panel.classList.add('active');
-            document.querySelectorAll('.app-tab').forEach(function (t) { t.classList.remove('active'); });
-            var tab = document.getElementById('tab-' + name);
-            if (tab) tab.classList.add('active');
-            if (name === 'service') {
+            if (name === 'map' && !currentMapRoles().length) name = 'service';
+            document.querySelectorAll('.tab-panel').forEach(function (panel) { panel.classList.remove('active'); });
+            var targetPanel = document.getElementById('panel-' + name);
+            if (targetPanel) targetPanel.classList.add('active');
+            document.querySelectorAll('.app-tab').forEach(function (tabItem) { tabItem.classList.remove('active'); });
+            var targetTab = document.getElementById('tab-' + name);
+            if (targetTab) targetTab.classList.add('active');
+            currentTab = name;
+            if (name === 'map') {
+                var scene = activeScene || CityStewardRole.getDefaultMapScene(currentProject().id);
+                if (scene) activateScene(scene);
+            } else if (document.getElementById('panel-service')) {
                 document.getElementById('panel-service').scrollTop = 0;
             }
+            var url = new URL(location.href);
+            if (name === 'service') url.searchParams.set('tab', 'service');
+            else url.searchParams.delete('tab');
+            history.replaceState(null, '', url.href);
         }
 
         /* ===== 退出用车管理（有进行中任务时二次确认） ===== */
@@ -526,7 +738,7 @@
         }
         // 向地图 iframe 查询是否有进行中任务
         function askIframeExecuting(callback) {
-            var frame = document.getElementById('mapFrame');
+            var frame = activeMapFrame();
             if (!frame || !frame.contentWindow) { callback(false); return; }
             var done = false;
             function settle(val) { if (done) return; done = true; callback(val); }
@@ -546,34 +758,47 @@
             setTimeout(function () { settle(false); }, 300);
         }
 
-        // 默认进入：可选 ?tab=service 或 #tab=service 直达服务 Tab
-        (function () {
-            var params = new URLSearchParams(location.search);
-            var hparams = new URLSearchParams(location.hash.replace(/^#/, ''));
-            var tab = params.get('tab') || hparams.get('tab');
-            if (tab === 'service') switchTab('service');
-        })();
-
-        /* ===== 详情页跳转联动：把 from/taskId/action 透传给嵌入的地图工作台 =====
-         * 详情页开始/结束任务按钮统一跳转 vehicle-management.html?from=task-detail&taskId=...&action=start|finish
-         * 由地图工作台内的 bootstrapFromTaskDetail() 自动选中并触发对应逻辑
+        /* ===== 入口场景：URL 指定场景 > 任务所属角色 > 上次场景 =====
+         * 详情页开始/结束任务统一跳转 vehicle-management.html?from=task-detail&taskId=...&action=start|finish
+         * 由对应角色的地图页自行处理 taskId/action 参数。
          */
         (function () {
             var params = new URLSearchParams(location.search);
-            var frame = document.getElementById('mapFrame');
-            if (!frame) return;
-            var queryParts = ['embedded=1'];
-            var from = params.get('from');
-            var taskId = params.get('taskId');
-            var action = params.get('action');
-            if (from) queryParts.push('from=' + encodeURIComponent(from));
-            if (taskId) queryParts.push('taskId=' + encodeURIComponent(taskId));
-            if (action) queryParts.push('action=' + encodeURIComponent(action));
-            frame.src = 'map-workbench.html?' + queryParts.join('&');
+            var hparams = new URLSearchParams(location.hash.replace(/^#/, ''));
+            var requestedTab = params.get('tab') || hparams.get('tab');
+            var requested = params.get('scene');
+            var mapRoles = currentMapRoles();
+            var scene = null;
+            if (requested && mapRoles.some(function (role) { return role.id === requested; })) {
+                scene = requested;
+            } else if (params.get('from') === 'task-detail' || params.get('taskId')) {
+                scene = mapRoles.some(function (role) { return role.id === 'driver'; }) ? 'driver' : (mapRoles[0] && mapRoles[0].id);
+            } else {
+                scene = CityStewardRole.getDefaultMapScene(currentProject().id);
+            }
+            if (!scene) return;
+            if (requestedTab === 'service') {
+                // 仅进入服务页时记录地图场景，不预加载地图。
+                activeScene = scene;
+                CityStewardRole.setSceneRole(scene);
+                renderSceneBar();
+            } else {
+                activateScene(scene);
+            }
         })();
     </script>
     <script src="components/tab-apps-data.js"></script>
     <script src="components/city-steward-services.js"></script>
-    <script>CityStewardServices.mount(document.querySelector('#panel-service .content-area'), 'driver');</script>
+    <script>
+        (function () {
+            updateTabVisibility();
+            renderServiceMenu();
+            var params = new URLSearchParams(location.search);
+            var hparams = new URLSearchParams(location.hash.replace(/^#/, ''));
+            var tab = params.get('tab') || hparams.get('tab');
+            if (!currentMapRoles().length || tab === 'service') switchTab('service');
+            else switchTab('map');
+        })();
+    </script>
 </body>
 </html>

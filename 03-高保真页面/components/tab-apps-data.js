@@ -50,14 +50,14 @@
                 { funcKey: 'vehicle-today-maintenance', name: '今日维护', icon: 'schedule', target: 'maintenance-today.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
                 { funcKey: 'vehicle-daily-maintenance', name: '日常维护任务', icon: 'maintenance', target: 'maintenance-tasks.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
                 { funcKey: 'vehicle-maintenance-issues', name: '日常维护异常项', icon: 'repair', target: 'maintenance-issues.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
-                { funcKey: 'vehicle-map', name: '地图页', icon: 'map', target: 'vehicle-management.html', roleIds: ['driver'], serviceVisible: false },
+                { funcKey: 'vehicle-map', name: '地图页', icon: 'map', target: 'vehicle-management.html', roleIds: ['driver'], sharedKey: 'map-entry', serviceVisible: false },
                 { funcKey: 'vehicle-schedule', name: '常规任务', icon: 'schedule', target: 'schedule-tasks.html', roleIds: ['driver'], section: '任务管理', serviceVisible: true },
                 { funcKey: 'vehicle-dynamic', name: '动态任务', icon: 'dynamic', target: 'dynamic-tasks.html', roleIds: ['driver'], section: '任务管理', serviceVisible: true },
-                { funcKey: 'vehicle-fuel', name: '加油上报', icon: 'fuel', target: 'fuel-report-ocr.html?from=vehicle', roleIds: ['driver'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'vehicle-water', name: '加水上报', icon: 'water', target: 'water-report-ocr.html?from=vehicle', roleIds: ['driver'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'vehicle-charge', name: '充电上报', icon: 'charge', target: 'charge-report-ocr.html?from=vehicle', roleIds: ['driver'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'vehicle-records', name: '上报记录', icon: 'records', target: 'records.html?from=vehicle', roleIds: ['driver'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'vehicle-repair', name: '故障报修', icon: 'repair', target: 'repair-bottomsheet.html?source=vehicle-management', roleIds: ['driver'], section: '维保管理', serviceVisible: true },
+                { funcKey: 'vehicle-fuel', name: '加油上报', icon: 'fuel', target: 'fuel-report-ocr.html?from=vehicle', roleIds: ['driver'], sharedKey: 'fuel-report', section: '车务管理', serviceVisible: true },
+                { funcKey: 'vehicle-water', name: '加水上报', icon: 'water', target: 'water-report-ocr.html?from=vehicle', roleIds: ['driver'], sharedKey: 'water-report', section: '车务管理', serviceVisible: true },
+                { funcKey: 'vehicle-charge', name: '充电上报', icon: 'charge', target: 'charge-report-ocr.html?from=vehicle', roleIds: ['driver'], sharedKey: 'charge-report', section: '车务管理', serviceVisible: true },
+                { funcKey: 'vehicle-records', name: '上报记录', icon: 'records', target: 'records.html?from=vehicle', roleIds: ['driver'], sharedKey: 'energy-records', section: '车务管理', serviceVisible: true },
+                { funcKey: 'vehicle-repair', name: '故障报修', icon: 'repair', target: 'repair-bottomsheet.html?source=vehicle-management', roleIds: ['driver'], sharedKey: 'repair-report', section: '维保管理', serviceVisible: true },
                 { funcKey: 'vehicle-maintenance', name: '维修记录', icon: 'maintenance', target: 'placeholder.html?from=repair-records&title=维修记录&returnUrl=vehicle-management.html%3Ftab%3Dservice', roleIds: ['driver'], section: '维保管理', serviceVisible: true },
                 { funcKey: 'vehicle-stat-trip', name: '出车统计', icon: 'statTrip', iconClass: 'stat-trip', target: 'placeholder.html?from=stats-trip&title=出车统计&returnUrl=vehicle-management.html%3Ftab%3Dservice', roleIds: ['driver'], section: '数据统计', serviceVisible: true },
                 { funcKey: 'vehicle-stat-task', name: '任务统计', icon: 'statTask', iconClass: 'stat-task', target: 'placeholder.html?from=stats-task&title=任务统计&returnUrl=vehicle-management.html%3Ftab%3Dservice', roleIds: ['driver'], section: '数据统计', serviceVisible: true }
@@ -70,15 +70,15 @@
             tint: APP_TINTS.inspection,
             functions: [
                 { funcKey: 'inspection-manage', name: '巡查服务', icon: 'grid', target: 'inspection-management.html?tab=service', roleIds: ['inspector'], serviceVisible: false },
-                { funcKey: 'inspection-map', name: '巡查地图', icon: 'map', target: 'inspection-management.html?tab=map', roleIds: ['inspector'], serviceVisible: false },
+                { funcKey: 'inspection-map', name: '巡查地图', icon: 'map', target: 'inspection-management.html?tab=map', roleIds: ['inspector'], sharedKey: 'map-entry', serviceVisible: false },
                 { funcKey: 'inspection-task', name: '巡查任务', icon: 'schedule', iconClass: 'inspection', target: 'inspection-task-management.html', roleIds: ['inspector'], section: '品质管理', serviceVisible: true },
                 { funcKey: 'inspection-report', name: '事件上报', icon: 'repair', target: 'inspection-problem-report.html', roleIds: ['inspector'], serviceVisible: false },
                 { funcKey: 'inspection-list', name: '品质事件', icon: 'records', iconClass: 'problem', target: 'inspection-problem-management.html', roleIds: ['inspector'], section: '品质管理', serviceVisible: true },
-                { funcKey: 'inspection-fuel', name: '加油上报', icon: 'fuel', target: 'fuel-report-ocr.html?from=inspection', roleIds: ['inspector'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'inspection-water', name: '加水上报', icon: 'water', target: 'water-report-ocr.html?from=inspection', roleIds: ['inspector'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'inspection-charge', name: '充电上报', icon: 'charge', target: 'charge-report-ocr.html?from=inspection', roleIds: ['inspector'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'inspection-records', name: '上报记录', icon: 'records', target: 'records.html?from=inspection', roleIds: ['inspector'], section: '车务管理', serviceVisible: true },
-                { funcKey: 'inspection-repair', name: '故障报修', icon: 'repair', target: 'placeholder.html?from=inspection-repair&title=故障报修&returnUrl=inspection-management.html%3Ftab%3Dservice', roleIds: ['inspector'], section: '维保管理', serviceVisible: true },
+                { funcKey: 'inspection-fuel', name: '加油上报', icon: 'fuel', target: 'fuel-report-ocr.html?from=inspection', roleIds: ['inspector'], sharedKey: 'fuel-report', section: '车务管理', serviceVisible: true },
+                { funcKey: 'inspection-water', name: '加水上报', icon: 'water', target: 'water-report-ocr.html?from=inspection', roleIds: ['inspector'], sharedKey: 'water-report', section: '车务管理', serviceVisible: true },
+                { funcKey: 'inspection-charge', name: '充电上报', icon: 'charge', target: 'charge-report-ocr.html?from=inspection', roleIds: ['inspector'], sharedKey: 'charge-report', section: '车务管理', serviceVisible: true },
+                { funcKey: 'inspection-records', name: '上报记录', icon: 'records', target: 'records.html?from=inspection', roleIds: ['inspector'], sharedKey: 'energy-records', section: '车务管理', serviceVisible: true },
+                { funcKey: 'inspection-repair', name: '故障报修', icon: 'repair', target: 'placeholder.html?from=inspection-repair&title=故障报修&returnUrl=inspection-management.html%3Ftab%3Dservice', roleIds: ['inspector'], sharedKey: 'repair-report', section: '维保管理', serviceVisible: true },
                 { funcKey: 'inspection-stat', name: '巡查统计', icon: 'statTrip', iconClass: 'stat', target: 'placeholder.html?from=inspection-stat&title=巡查统计&returnUrl=inspection-management.html%3Ftab%3Dservice', roleIds: ['inspector'], section: '数据统计', serviceVisible: true }
             ]
         },
@@ -132,6 +132,7 @@
                     funcKey: f.funcKey, name: f.name, icon: f.icon, target: f.target,
                     appKey: app.appKey, appName: app.appName, groupKey: app.groupKey || app.appKey,
                     tint: app.tint, system: false, roleIds: f.roleIds ? f.roleIds.slice() : [],
+                    sharedKey: f.sharedKey || '',
                     section: f.section || '常用服务', serviceVisible: f.serviceVisible !== false,
                     iconClass: f.iconClass || f.icon
                 });
@@ -143,34 +144,56 @@
     function currentRoleId() {
         return window.CityStewardRole ? CityStewardRole.getCurrentRole().id : 'driver';
     }
-    function isAvailable(f, roleId) {
-        return !!f && (!f.roleIds || !f.roleIds.length || f.roleIds.indexOf(roleId || currentRoleId()) >= 0);
+    // 允许传入单个角色、角色数组或空值；空值表示当前项目下用户角色的并集。
+    function resolveRoleIds(roleOrRoles) {
+        if (Array.isArray(roleOrRoles)) return roleOrRoles.filter(Boolean);
+        if (typeof roleOrRoles === 'string') return [roleOrRoles];
+        if (window.CityStewardRole && CityStewardRole.getCurrentProjectRoles) {
+            return CityStewardRole.getCurrentProjectRoles().map(function (role) { return role.id; });
+        }
+        return [currentRoleId()];
     }
-    function roleTarget(f, roleId) {
+    function isAvailable(f, roleOrRoles) {
+        if (!f) return false;
+        if (!f.roleIds || !f.roleIds.length) return true;
+        var roleIds = resolveRoleIds(roleOrRoles);
+        return f.roleIds.some(function (id) { return roleIds.indexOf(id) >= 0; });
+    }
+    function roleTarget(f, roleOrRoles) {
         if (!f.roleIds || !f.roleIds.length) return f.target;
+        var roleIds = resolveRoleIds(roleOrRoles);
+        var grantingRole = f.roleIds.find(function (id) { return roleIds.indexOf(id) >= 0; }) || roleIds[0] || currentRoleId();
         var pieces = f.target.split('#');
         var route = pieces[0].split('?');
         var params = new URLSearchParams(route[1] || '');
-        params.set('role', roleId || currentRoleId());
-        // 共用服务页返回当前角色的工作空间，新增角色无需复制返回规则。
+        params.set('role', grantingRole);
+        // 服务页统一返回城市管家工作空间，不再回到某一角色的独立空间。
         if (f.serviceVisible !== false && window.CityStewardRole) {
-            params.set('returnUrl', CityStewardRole.getWorkspaceUrl(roleId || currentRoleId(), 'service'));
-        }
-        // 共用服务页返回当前角色的工作空间，新增角色无需复制返回规则。
-        if (f.serviceVisible !== false && window.CityStewardRole) {
-            params.set('returnUrl', CityStewardRole.getWorkspaceUrl(roleId || currentRoleId(), 'service'));
+            params.set('returnUrl', CityStewardRole.getWorkspaceUrl(grantingRole, 'service'));
         }
         return route[0] + '?' + params.toString() + (pieces[1] ? '#' + pieces[1] : '');
     }
-    function getAllFunctions(roleId) {
-        return getRegisteredFunctions().filter(function (f) { return isAvailable(f, roleId); }).map(function (f) {
-            f.target = roleTarget(f, roleId);
+    function getAllFunctions(roleOrRoles) {
+        var roleIds = resolveRoleIds(roleOrRoles);
+        var unionMode = !Array.isArray(roleOrRoles) || roleOrRoles.length !== 1;
+        var seenShared = {};
+        return getRegisteredFunctions().filter(function (f) {
+            return isAvailable(f, roleIds);
+        }).filter(function (f) {
+            if (!unionMode || !f.sharedKey) return true;
+            if (seenShared[f.sharedKey]) return false;
+            seenShared[f.sharedKey] = true;
+            return true;
+        }).map(function (f) {
+            f.target = roleTarget(f, roleIds);
             return f;
         });
     }
 
     // 按 appKey 分组（系统项单独一组，小程序各自一组），返回 [{appKey,appName,tint,functions:[]}]
-    function getGroupedFunctions(roleId) {
+    function getGroupedFunctions(roleOrRoles) {
+        var roleIds = resolveRoleIds(roleOrRoles);
+        var unionMode = !Array.isArray(roleOrRoles) || roleOrRoles.length !== 1;
         var groups = [];
         // 系统组
         groups.push({
@@ -179,26 +202,28 @@
                 return { funcKey: t.funcKey, name: t.name, icon: t.icon, target: t.target, system: true };
             })
         });
-        APPS.forEach(function (app) {
-            var functions = app.functions.filter(function (f) { return isAvailable(f, roleId); });
-            if (!functions.length) return;
-            var key = app.groupKey || app.appKey;
+        var seenShared = {};
+        getRegisteredFunctions().forEach(function (f) {
+            if (f.system || !isAvailable(f, roleIds)) return;
+            if (unionMode && f.sharedKey) {
+                if (seenShared[f.sharedKey]) return;
+                seenShared[f.sharedKey] = true;
+            }
+            var key = f.groupKey || f.appKey;
             var group = groups.find(function (g) { return g.appKey === key; });
             if (!group) {
-                group = { appKey: key, appName: app.appName, tint: app.tint, functions: [] };
+                group = { appKey: key, appName: f.appName, tint: f.tint, functions: [] };
                 groups.push(group);
             }
-            functions.forEach(function (f) {
-                group.functions.push({ funcKey: f.funcKey, name: f.name, icon: f.icon, target: roleTarget(f, roleId),
-                    system: false, roleIds: f.roleIds ? f.roleIds.slice() : [] });
-            });
+            group.functions.push({ funcKey: f.funcKey, name: f.name, icon: f.icon, target: roleTarget(f, roleIds),
+                system: false, roleIds: f.roleIds ? f.roleIds.slice() : [] });
         });
         return groups;
     }
 
     // 按 funcKey 查单个功能
-    function getFunction(funcKey, roleId) {
-        return getAllFunctions(roleId).find(function (f) { return f.funcKey === funcKey; }) || null;
+    function getFunction(funcKey, roleOrRoles) {
+        return getAllFunctions(roleOrRoles).find(function (f) { return f.funcKey === funcKey; }) || null;
     }
     function getRegisteredFunction(funcKey) {
         return getRegisteredFunctions().find(function (f) { return f.funcKey === funcKey; }) || null;

@@ -1,15 +1,34 @@
-/** 城市管家服务菜单：复用既有页面样式，由角色及功能注册表生成。 */
+/** 城市管家服务菜单：按当前项目下用户角色的并集生成，共用功能自动去重。 */
 (function () {
     'use strict';
     var mounts = [];
-    function render(target, roleId) {
+    var SECTION_ORDER = ['任务管理', '品质管理', '车务管理', '维保管理', '数据统计', '常用服务'];
+
+    function resolveRoleIds(roleOrRoles) {
+        if (Array.isArray(roleOrRoles)) return roleOrRoles.filter(Boolean);
+        if (typeof roleOrRoles === 'string') return [roleOrRoles];
+        if (window.CityStewardRole && CityStewardRole.getCurrentProjectRoles) {
+            return CityStewardRole.getCurrentProjectRoles().map(function (role) { return role.id; });
+        }
+        return [];
+    }
+
+    function render(target, roleOrRoles) {
+        if (!target || !window.TabAppsData) return 0;
         var groups = [];
-        var functions = TabAppsData.getAllFunctions(roleId).filter(function (f) { return f.serviceVisible !== false; });
+        var functions = TabAppsData.getAllFunctions(roleOrRoles).filter(function (f) { return f.serviceVisible !== false; });
         functions.forEach(function (f) {
             var name = f.section || '常用服务';
             var group = groups.find(function (item) { return item.name === name; });
             if (!group) { group = { name: name, functions: [] }; groups.push(group); }
             group.functions.push(f);
+        });
+        groups.sort(function (a, b) {
+            var ai = SECTION_ORDER.indexOf(a.name);
+            var bi = SECTION_ORDER.indexOf(b.name);
+            if (ai < 0) ai = 99;
+            if (bi < 0) bi = 99;
+            return ai - bi;
         });
         var content = document.createDocumentFragment();
         groups.forEach(function (group) {
@@ -30,10 +49,6 @@
                     icon.style.background = '#e6f4ff';
                     icon.style.color = '#1677ff';
                 }
-                if (!f.iconClass && !['schedule', 'dynamic', 'fuel', 'water', 'charge', 'records', 'repair', 'maintenance'].includes(f.icon)) {
-                    icon.style.background = '#e6f4ff';
-                    icon.style.color = '#1677ff';
-                }
                 icon.innerHTML = TabAppsData.svg(f.icon);
                 var name = document.createElement('span');
                 name.className = 'module-name';
@@ -45,19 +60,31 @@
         });
         target.textContent = '';
         target.appendChild(content);
+        target.hidden = false;
         return functions.length;
     }
-    function mount(target, roleId) {
+
+    function mount(target, roleOrRoles) {
         if (typeof target === 'string') target = document.querySelector(target);
         if (!target || !window.TabAppsData) return 0;
         var record = mounts.find(function (item) { return item.target === target; });
         if (!record) { record = { target: target }; mounts.push(record); }
-        record.roleId = roleId;
-        return render(target, roleId);
+        record.roleOrRoles = roleOrRoles;
+        return render(target, roleOrRoles);
     }
-    window.addEventListener('city-steward-functions-change', function () {
+
+    function refreshAll() {
         mounts = mounts.filter(function (record) { return record.target.isConnected; });
-        mounts.forEach(function (record) { render(record.target, record.roleId); });
-    });
-    window.CityStewardServices = { mount: mount };
+        mounts.forEach(function (record) { render(record.target, record.roleOrRoles); });
+    }
+
+    window.addEventListener('city-steward-functions-change', refreshAll);
+    window.addEventListener('city-steward-role-change', refreshAll);
+    window.addEventListener('projectChanged', refreshAll);
+
+    window.CityStewardServices = {
+        mount: mount,
+        refreshAll: refreshAll,
+        resolveRoleIds: resolveRoleIds
+    };
 })();

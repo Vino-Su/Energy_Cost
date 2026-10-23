@@ -1,4 +1,4 @@
-/* 今日维护：聚合当前用户今日任务，按车辆展示位置、在站状态与距离。 */
+/* 今日维护：聚合当前用户今日任务，按车辆展示标识、距离、车辆状态与最后定位时间。 */
 (function () {
   'use strict';
   var api = window.MaintenanceTasks;
@@ -77,38 +77,19 @@
     var distance = status && status.distance != null ? status.distance : null;
     return { status: status, distance: distance, band: bandOf(distance), offline: !!(status && status.onlineStatus === 'offline') };
   }
-  function badge(vehicle, info) {
-    var s = info.status;
-    if (!s) return '<span class="loc-badge muted">定位不可用</span>';
-    if (s.onlineStatus === 'offline') return '<span class="loc-badge muted">离线</span>';
-    if (s.onlineStatus === 'location-error' || !s.displayLocated) return '<span class="loc-badge muted">定位异常</span>';
-    if (s.stationState === 'in') return '<span class="loc-badge ok">在站</span>';
-    if (s.stationState === 'out') return '<span class="loc-badge warn">站外</span>';
-    return '<span class="loc-badge muted">站点未知</span>';
-  }
   function distanceHtml(info) {
     if (info.distance == null) return '<span class="vehicle-distance muted">距离未知</span>';
     return '<span class="vehicle-distance">距您 ' + formatDistance(info.distance) + (info.offline ? '<span class="vehicle-distance-note">末次</span>' : '') + '</span>';
   }
   function locationSummary(info) {
     var s = info.status, parts = [];
-    if (!s) return '定位服务不可用';
-    if (s.onlineStatus === 'offline') {
-      parts.push('离线');
-      parts.push(s.lastLocatedAt ? '最后定位 ' + s.lastLocatedAt.slice(5) : '暂无有效定位');
-      if (s.distanceSource === 'last') parts.push('距离按末次位置');
-      return parts.join(' · ');
-    }
-    if (s.onlineStatus === 'location-error' || !s.displayLocated) {
-      parts.push('定位异常');
-      parts.push(s.lastLocatedAt ? '最后定位 ' + s.lastLocatedAt.slice(5) : '暂无有效定位');
-      return parts.join(' · ');
-    }
-    if (s.stationState === 'in') { parts.push(s.stationName || '项目站点'); parts.push(operationLabel(s.operationStatus)); }
-    else if (s.stationState === 'out') { parts.push('站外'); parts.push(operationLabel(s.operationStatus)); }
-    else { parts.push('站点未知'); parts.push(operationLabel(s.operationStatus)); }
-    if (s.lastLocatedAt) parts.push('最后定位 ' + s.lastLocatedAt.slice(5));
-    if (!s.userLocated) parts.push('当前定位不可用');
+    if (!s) return '';
+    if (s.onlineStatus === 'offline') parts.push('离线');
+    else if (s.onlineStatus === 'location-error' || (s.onlineStatus && s.onlineStatus !== 'unknown' && !s.displayLocated)) parts.push('定位异常');
+    else if (s.operationStatus === 'working' || s.operationStatus === 'idle') parts.push(operationLabel(s.operationStatus));
+    else if (s.onlineStatus === 'working') parts.push('作业中');
+    else if (s.onlineStatus === 'online') parts.push('在线');
+    if (s.lastLocatedAt) parts.push('最后定位 ' + s.lastLocatedAt.slice(5, 16));
     return parts.join(' · ');
   }
   function matchesFilter(vehicle, key) {
@@ -163,13 +144,20 @@
     });
     return list;
   }
-  function toolsLine(vehicle, tasks) {
+  function preparationLine(vehicle, tasks) {
     var tools = toolsFor(tasks);
-    if (!tools.length) return '';
-    state.toolLists[vehicle.key] = tools;
+    var items = materialsFor(tasks);
+    if (!tools.length && !items.length) return '';
+    state.toolLists[vehicle.key] = { tools: tools, materials: items, url: vehicleMaterialsUrl(vehicle) };
     state.toolLabels[vehicle.key] = vehicle.plate || vehicle.network || '车辆';
-    var preview = tools.slice(0, 3).join('、') + (tools.length > 3 ? '…' : '');
-    return '<button type="button" class="vehicle-tools" data-vehicle-tools="' + esc(vehicle.key) + '" aria-haspopup="dialog"><span class="vehicle-tools-icon">' + ICON.wrench + '</span><span class="vehicle-tools-text"><b>所需工具：</b>' + esc(preview) + '</span><span class="vehicle-tools-action">查看</span></button>';
+    function preview(names) { return esc(names.slice(0, 3).join('、') + (names.length > 3 ? '…' : '')); }
+    return '<button type="button" class="vehicle-preparation" data-vehicle-preparation="' + esc(vehicle.key) + '" aria-haspopup="dialog" aria-label="查看' + esc(state.toolLabels[vehicle.key]) + '作业准备清单">' +
+      '<span class="vehicle-prep-head"><b>作业准备</b><span>查看清单 ›</span></span>' +
+      (tools.length ? '<span class="vehicle-prep-line">' + ICON.wrench + '<span class="vehicle-prep-label">工具</span><span class="vehicle-prep-preview">' + preview(tools) + '</span></span>' : '') +
+      (items.length ? window.MaintenanceMaterials.groupByCategory(items).map(function (group) {
+        return '<span class="vehicle-prep-line" data-prep-preview="' + group.key + '">' + ICON.box + '<span class="vehicle-prep-label">' + group.title + '</span><span class="vehicle-prep-preview">' + preview(materialNames(group.items)) + '</span></span>';
+      }).join('') : '<span class="vehicle-prep-empty">无需领用物料</span>') +
+      '</button>';
   }
   function materialsFor(tasks) {
     var materials = window.MaintenanceMaterials;
@@ -191,27 +179,17 @@
       '&scopeLabel=' + encodeURIComponent(label) +
       '&return=' + encodeURIComponent(backUrlWithFilter());
   }
-  function materialsLine(vehicle, tasks) {
-    var items = materialsFor(tasks);
-    if (!items.length) return '';
-    var names = materialNames(items);
-    if (!names.length) return '';
-    var label = vehicle.plate || vehicle.network || '车辆';
-    var preview = names.slice(0, 3).join('、') + (names.length > 3 ? '…' : '');
-    return '<a class="vehicle-materials" href="' + esc(vehicleMaterialsUrl(vehicle)) + '" aria-label="查看' + esc(label) + '所需物料清单，共 ' + items.length + ' 项"><span class="vehicle-materials-icon">' + ICON.box + '</span><span class="vehicle-materials-text"><b>所需物料：</b>' + esc(preview) + '</span><span class="vehicle-materials-action">查看</span></a>';
-  }
   function vehicleCard(vehicle, info, band) {
     var tasks = vehicle.tasks.filter(function (t) { return taskKind(t) !== 'done'; }).sort(taskSort);
-    var sub = vehicle.network || '未记录';
+    var identity = [vehicle.plate, vehicle.network].map(function (value) { return String(value == null ? '' : value).trim(); }).filter(function (value) { return value && value !== '—' && value !== '-'; }).join('-');
+    var summary = locationSummary(info);
     var expanded = !!state.expanded[vehicle.key];
     var shown = expanded ? tasks : tasks.slice(0, 1);
     var more = tasks.length > 1 ? '<button type="button" class="more-tasks" data-expand-tasks="' + esc(vehicle.key) + '" aria-expanded="' + expanded + '"><span>' + (expanded ? '收起其他任务' : '另有 ' + (tasks.length - 1) + ' 项任务') + '</span><span class="more-chevron' + (expanded ? ' up' : '') + '">' + ICON.chevron + '</span></button>' : '';
     return '<article class="today-vehicle" data-group="' + band + '">' +
-      '<div class="vehicle-head"><span class="vehicle-plate">' + esc(vehicle.plate || '未登记车牌') + '</span><span class="vehicle-head-right">' + badge(vehicle, info) + distanceHtml(info) + '</span></div>' +
-      '<div class="vehicle-sub">' + esc(sub) + '</div>' +
-      '<div class="vehicle-location-line">' + ICON.pin + '<span title="' + esc(locationSummary(info)) + '">' + esc(locationSummary(info)) + '</span></div>' +
-      toolsLine(vehicle, tasks) +
-      materialsLine(vehicle, tasks) +
+      '<div class="vehicle-head"><span class="vehicle-plate" title="' + esc(identity) + '">' + esc(identity) + '</span><span class="vehicle-head-right">' + distanceHtml(info) + '</span></div>' +
+      (summary ? '<div class="vehicle-location-line"><span title="' + esc(summary) + '">' + esc(summary) + '</span></div>' : '') +
+      preparationLine(vehicle, tasks) +
       '<div class="vehicle-tasks">' + shown.map(function (t) { return taskRow(t); }).join('') + more + '</div>' +
       '</article>';
   }
@@ -355,13 +333,20 @@
     filters.scrollLeft += activeRect.left - rowRect.left - (filters.clientWidth - activeRect.width) / 2;
   }
   function openToolSheet(key) {
-    var list = state.toolLists[key] || [];
-    if (!list.length) return;
+    var prep = state.toolLists[key];
+    if (!prep) return;
+    var list = prep.tools;
     var sheet = document.getElementById('toolSheet');
-    document.getElementById('toolSheetTitle').textContent = (state.toolLabels[key] || '车辆') + ' 所需工具';
-    document.getElementById('toolSheetBody').innerHTML = '<div class="tool-sheet-list">' + list.map(function (name) {
+    document.getElementById('toolSheetTitle').textContent = '作业准备';
+    document.getElementById('toolSheetBody').innerHTML = '<p class="prep-sheet-vehicle">' + esc(state.toolLabels[key] || '车辆') + ' · 今日未完成任务</p><h3 class="prep-sheet-heading">工具<span>检查前备齐</span></h3>' + (list.length ? '<div class="tool-sheet-list">' + list.map(function (name) {
       return '<div class="tool-sheet-item">' + ICON.wrench + '<span>' + esc(name) + '</span></div>';
-    }).join('') + '</div><p class="tool-sheet-note">请开始检查前备齐所需工具。</p>';
+    }).join('') + '</div>' : '<p class="tool-sheet-note">暂无所需工具</p>') +
+      (prep.materials.length ? window.MaintenanceMaterials.groupByCategory(prep.materials).map(function (group) {
+        return '<section data-prep-category="' + group.key + '"><h3 class="prep-sheet-heading">' + group.title + '<span>' + group.items.length + ' 项</span></h3><div class="prep-sheet-materials">' + group.items.map(function (item) {
+          return '<div class="prep-sheet-material"><div><b>' + esc(item.name || '未命名物料') + '</b><strong>' + (item.qty > 0 ? '×' + esc(item.qty) + ' ' + esc(item.unit || '单位待确认') : '用量待确认') + '</strong></div><p>件号 ' + esc(item.partNumber || '待确认') + ' · 版本 ' + esc(item.version || '待确认') + '</p>' + (item.incomplete ? '<p class="prep-sheet-warning">物料信息待确认，暂不能生成领料二维码</p>' : '') + '</div>';
+        }).join('') + '</div></section>';
+      }).join('') + '<a class="prep-sheet-link" href="' + esc(prep.url) + '">查看完整清单与领料二维码</a>' : '<h3 class="prep-sheet-heading">领用物料</h3><p class="tool-sheet-note">当前车辆无需领用物料</p>');
+    state.prepTrigger = key;
     sheet.classList.add('show');
     sheet.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
@@ -372,6 +357,8 @@
     sheet.classList.remove('show');
     sheet.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
+    var trigger = document.querySelector('[data-vehicle-preparation="' + CSS.escape(state.prepTrigger || '') + '"]');
+    if (trigger) trigger.focus({ preventScroll: true });
   }
   function toast(msg) {
     var el = document.getElementById('toast');
@@ -411,8 +398,8 @@
     });
     document.getElementById('todayContent').addEventListener('click', function (e) {
       if (e.target.closest('[data-scan-vehicle]')) { location.href = api.scanUrl('vehicle'); return; }
-      var toolButton = e.target.closest('[data-vehicle-tools]');
-      if (toolButton) { openToolSheet(toolButton.dataset.vehicleTools); return; }
+      var toolButton = e.target.closest('[data-vehicle-preparation]');
+      if (toolButton) { openToolSheet(toolButton.dataset.vehiclePreparation); return; }
       var button = e.target.closest('[data-expand-tasks]');
       if (!button) return;
       var key = button.dataset.expandTasks;

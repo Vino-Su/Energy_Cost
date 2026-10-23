@@ -3,134 +3,33 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>选择工作角色 - 城市管家</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="components/app-common.css">
-    <link rel="stylesheet" href="components/custom-tabbar.css">
-    <link rel="stylesheet" href="components/city-steward-role.css">
+    <title>城市管家</title>
+    <link rel="icon" href="data:,">
+    <script src="components/app-common.js"></script>
+    <script src="components/city-steward-role.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        html {
-            margin: 0 auto;
-            max-width: 430px;
-            min-height: 100vh;
-            background: #f5f5f5;
-        }
-        body {
-            font-family: 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: #f5f5f5;
-            width: 100%;
-            margin: 0;
-            min-height: 100vh;
-            padding-bottom: 56px;
-        }
-        .top-nav {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            margin: 0 auto;
-            width: 100%;
-            max-width: 430px;
-            height: 44px;
-            background: #ffffff;
-            border-bottom: 1px solid #e8e8e8;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 1000;
-        }
-        .top-nav-title { font-size: 16px; font-weight: 600; color: #000000d9; }
-        .content-area {
-            padding: 84px 16px 80px;
-            min-height: 100vh;
-            display: flex;
-            align-items: stretch;
-            flex-direction: column;
-            color: #00000073;
-        }
-        .placeholder-icon {
-            width: 64px;
-            height: 64px;
-            background: #e6f4ff;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 16px;
-        }
-        .placeholder-icon svg { width: 32px; height: 32px; color: #1677ff; }
-        .role-heading { text-align: center; margin-bottom: 24px; }
-        .role-heading h1 { color: #000000d9; font-size: 20px; font-weight: 600; line-height: 28px; }
-        .role-heading p { margin-top: 8px; font-size: 14px; line-height: 22px; color: #00000073; }
-        .role-entry { background: #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
-        .role-entry:first-child { margin-top: 0; }
-        .role-note { font-size: 12px; line-height: 18px; text-align: center; margin-top: 24px; color: #00000073; }
-        .nav-back { position: absolute; left: 12px; display: grid; place-items: center; width: 32px; height: 32px; color: #000000d9; }
-        .nav-back svg { width: 20px; height: 20px; }
-        /* 底部Tab 由 custom-tabbar.css 承载 */
+        html, body { height: 100%; }
+        body { display: flex; align-items: center; justify-content: center; background: #f5f5f5; color: #00000073; font: 14px/22px "PingFang SC", "Microsoft YaHei", sans-serif; }
     </style>
 </head>
 <body>
-    <div class="top-nav">
-        <a class="nav-back" href="home.html" aria-label="返回工作台"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></a>
-        <div class="top-nav-title">城市管家</div>
-        <div class="project-switcher" role="button" aria-label="切换项目" onclick="CityStewardCommon.openProjectPicker()">
-            <span class="project-switcher-text">选择项目</span>
-            <svg class="project-switcher-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-        </div>
-    </div>
-
-    <main class="content-area">
-        <div class="placeholder-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
-            </svg>
-        </div>
-        <div class="role-heading"><h1>选择工作角色</h1><p>以对应身份进入地图与服务</p></div>
-        <div id="js-role-entries" aria-label="可用工作角色"></div>
-        <p class="role-note">进入后可随时切换角色</p>
-    </main>
-
-    <!-- 底部Tab（自定义组件） -->
-    <nav class="ctab-bar" aria-label="主导航"></nav>
-    <script src="components/app-common.js"></script>
-    <script src="components/city-steward-role.js"></script>
-    <script src="components/tab-apps-data.js"></script>
-    <script src="components/custom-tabbar.js"></script>
+    <span>正在进入城市管家…</span>
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            CustomTabbar.init({ activeKey: 'sys-workbench' });
-            var roles = CityStewardRole.getRoles();
+        (function () {
+            var project = CityStewardCommon.getCurrentProject();
             var params = new URLSearchParams(location.search);
-            var requested = CityStewardRole.getRole(params.get('role'));
-            if (requested) CityStewardRole.setRole(requested.id);
-            if (roles.length === 1) CityStewardRole.setRole(roles[0].id);
-            if (CityStewardRole.hasSelection() && params.get('choose') !== '1') {
-                location.replace(CityStewardRole.getWorkspaceUrl(CityStewardRole.getCurrentRole().id, params.get('tab') === 'service' ? 'service' : 'map'));
-                return;
-            }
-            var entries = document.getElementById('js-role-entries');
-            roles.forEach(function (role) {
-                var button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'cs-role-option role-entry';
-                button.setAttribute('data-role-id', role.id);
-                button.innerHTML = '<span class="cs-role-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + role.icon + '</svg></span><span class="cs-role-copy"></span><span class="cs-role-check" aria-hidden="true">›</span>';
-                var name = document.createElement('strong');
-                name.textContent = role.name;
-                var description = document.createElement('span');
-                description.textContent = role.description;
-                button.querySelector('.cs-role-copy').appendChild(name);
-                button.querySelector('.cs-role-copy').appendChild(description);
-                button.addEventListener('click', function () {
-                    CityStewardRole.setRole(role.id);
-                    location.href = CityStewardRole.getWorkspaceUrl(role.id, 'map');
-                });
-                entries.appendChild(button);
-            });
-            if (!CityStewardRole.hasSelection()) CityStewardRole.openRolePicker();
-        });
+            var mapRoles = CityStewardRole.getMapRoles(project.id);
+            var target = new URL('vehicle-management.html', location.href);
+            var requestedScene = params.get('scene');
+            var scene = requestedScene && mapRoles.some(function (role) { return role.id === requestedScene; })
+                ? requestedScene
+                : CityStewardRole.getDefaultMapScene(project.id);
+            var tab = params.get('tab') === 'service' || !mapRoles.length ? 'service' : 'map';
+            if (tab === 'map' && scene) target.searchParams.set('scene', scene);
+            target.searchParams.set('tab', tab);
+            location.replace(target.href);
+        })();
     </script>
 </body>
 </html>

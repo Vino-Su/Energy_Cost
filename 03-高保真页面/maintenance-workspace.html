@@ -1,6 +1,19 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+  <script>
+  /* 统一工作空间：维保工作台入口保留兼容，实际由城市管家工作空间承载。 */
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var target = new URL('vehicle-management.html', location.href);
+    target.searchParams.set('tab', 'service');
+    ['from', 'taskId'].forEach(function (key) {
+      var value = params.get(key);
+      if (value) target.searchParams.set(key, value);
+    });
+    location.replace(target.href);
+  })();
+  </script>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>城市管家 - 维护服务</title>
   <link rel="icon" href="data:,">
