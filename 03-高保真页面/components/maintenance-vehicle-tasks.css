@@ -1,0 +1,57 @@
+/* 车辆今日任务：扫码后的车辆维度结果页，沿用今日维护的信息层级。 */
+body[data-page="vehicle-tasks"]{background:#f5f5f5}
+body[data-page="vehicle-tasks"] #capsule{max-width:375px}
+.vehicle-tasks-page{padding:56px 0 calc(24px + env(safe-area-inset-bottom));min-height:100vh}
+.vehicle-hero{margin:12px;padding:16px;border-radius:12px;background:linear-gradient(135deg,#1677ff 0%,#0958d9 100%);color:#fff;box-shadow:0 4px 14px rgba(22,119,255,.2)}
+.vehicle-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.vehicle-hero-plate{font-size:20px;line-height:28px;font-weight:600;letter-spacing:.4px}
+.vehicle-hero-sub{margin-top:2px;font-size:12px;line-height:18px;color:#ffffffc7;overflow-wrap:anywhere}
+.vehicle-hero-badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:#ffffff24;color:#fff;font-size:11px;white-space:nowrap}
+.vehicle-hero-badge.ok{background:#52c41a2e;color:#d9f7be}
+.vehicle-hero-badge.warn{background:#faad142e;color:#fff1b8}
+.vehicle-hero-badge.muted{background:#ffffff1f;color:#ffffffb3}
+.vehicle-hero-distance{margin-top:10px;font-size:12px;line-height:18px;color:#ffffffc7}
+.vehicle-hero-location{margin-top:3px;font-size:11px;line-height:17px;color:#ffffffa8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vehicle-verified{margin:0 12px 10px;padding:8px 10px;border:1px solid #b7eb8f;border-radius:8px;background:#f6ffed;color:#389e0d;font-size:12px;line-height:18px;display:flex;align-items:center;gap:6px}
+.vehicle-verified svg{width:16px;height:16px;flex:none}
+.vehicle-section{padding:4px 12px 0}
+.vehicle-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 2px}
+.vehicle-section-head h2{font-size:15px;line-height:22px;font-weight:600;color:#1f2329}
+.vehicle-section-head span{font-size:12px;line-height:18px;color:#86909c}
+.vehicle-task{display:block;padding:14px;margin-bottom:10px;border-radius:12px;background:#fff;color:#1f2329}
+.vehicle-task-top{display:flex;align-items:flex-start;gap:8px}
+.vehicle-task-title{flex:1;min-width:0;font-size:15px;line-height:22px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vehicle-task-top .tag{flex:none;margin-top:1px}
+.vehicle-task-meta{margin-top:5px;font-size:12px;line-height:18px;color:#86909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vehicle-task-meta.late{color:#cf1322}
+.vehicle-task-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #f0f1f2}
+.vehicle-task-hint{min-width:0;font-size:11px;line-height:17px;color:#d46b08;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vehicle-task-hint.error{color:#cf1322}
+.vehicle-task-actions{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}
+.vehicle-task-issue{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:#f2f3f5;color:#4e5969;font-size:11px;white-space:nowrap}
+.vehicle-task-action{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:30px;padding:0 12px;border:0;border-radius:15px;background:#1677ff;color:#fff;font-size:13px;font-weight:500;white-space:nowrap}
+.vehicle-task-action.continue{background:#e6f4ff;color:#1677ff}
+.vehicle-task-action.view{background:#f2f3f5;color:#4e5969}
+.vehicle-task-action:disabled{background:#85a5cc;color:#fff;opacity:1}
+.vehicle-done{margin:2px 12px 0;border-radius:12px;background:#fff;overflow:hidden}
+.vehicle-done-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;padding:14px;border:0;background:#fff;color:#1f2329;font-size:14px;font-weight:600;text-align:left}
+.vehicle-done-toggle small{margin-left:6px;font-size:12px;font-weight:400;color:#86909c}
+.vehicle-done-chevron{display:inline-flex;color:#86909c;transition:transform .2s}
+.vehicle-done.open .vehicle-done-chevron{transform:rotate(180deg)}
+.vehicle-done-list{border-top:1px solid #f0f1f2}
+.vehicle-done-task{display:flex;align-items:center;gap:10px;padding:12px 14px;color:#1f2329;text-decoration:none}
+.vehicle-done-task+.vehicle-done-task{border-top:1px solid #f5f5f5}
+.vehicle-done-main{flex:1;min-width:0}
+.vehicle-done-main strong{display:block;font-size:13px;line-height:20px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vehicle-done-main span{display:block;margin-top:2px;font-size:11px;line-height:17px;color:#86909c}
+.vehicle-empty{margin:4px 12px 0;padding:48px 24px;border-radius:12px;background:#fff;text-align:center;color:#86909c}
+.vehicle-empty svg{display:block;width:48px;height:48px;margin:0 auto 14px;color:#bfbfbf}
+.vehicle-empty strong{display:block;color:#1f2329;font-size:15px;line-height:22px;font-weight:600}
+.vehicle-empty p{margin-top:6px;font-size:12px;line-height:19px}
+.vehicle-empty-actions{display:flex;justify-content:center;gap:10px;margin-top:16px}
+.vehicle-empty-actions a,.vehicle-empty-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border:1px solid #1677ff;border-radius:18px;background:#fff;color:#1677ff;font-size:13px;text-decoration:none}
+.vehicle-error{margin:12px;padding:48px 24px;border-radius:12px;background:#fff;text-align:center;color:#86909c}
+.vehicle-error strong{display:block;color:#1f2329;font-size:15px;line-height:22px;font-weight:600}
+.vehicle-error p{margin-top:6px;font-size:12px;line-height:19px}
+.vehicle-error-actions{display:flex;justify-content:center;gap:10px;margin-top:16px}
+.vehicle-error-actions a,.vehicle-error-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border:1px solid #1677ff;border-radius:18px;background:#fff;color:#1677ff;font-size:13px;text-decoration:none}

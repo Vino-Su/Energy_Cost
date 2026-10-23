@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>扫描车辆二维码 - 城市管家</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
+  <link rel="stylesheet" href="components/maintenance-scan.css">
+</head>
+<body data-page="scan">
+  <div id="capsule"></div>
+  <main class="scan-page">
+    <section class="scan-stage">
+      <div class="scan-viewport">
+        <div class="scan-frame" aria-hidden="true">
+          <i class="scan-corner tl"></i><i class="scan-corner tr"></i><i class="scan-corner bl"></i><i class="scan-corner br"></i>
+          <span class="scan-line"></span>
+        </div>
+        <p class="scan-guide">将车辆二维码放入框内</p>
+        <p class="scan-sub">识别车辆后核验今日维护任务</p>
+      </div>
+      <div class="scan-status" id="scanStatus" aria-live="polite"></div>
+    </section>
+    <section class="scan-panel">
+      <div class="scan-panel-head"><strong>原型演示</strong><span>选择识别结果</span></div>
+      <p class="scan-panel-tip">正式小程序调用设备相机识别车辆二维码；原型提供以下模拟入口。</p>
+      <div class="scan-options" id="scanOptions"></div>
+      <input class="scan-camera-input" type="file" accept="image/*" capture="environment" id="scanCamera" aria-label="调用相机扫描车辆二维码">
+      <button class="scan-camera-button" type="button" id="scanCameraButton">调用相机扫码</button>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance-location-data.js"></script><script src="components/maintenance-scan-session.js"></script><script src="components/maintenance.js"></script><script src="components/maintenance-scan.js"></script>
+</body></html>

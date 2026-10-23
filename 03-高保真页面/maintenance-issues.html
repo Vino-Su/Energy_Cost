@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>日常维护异常项 - 城市管家</title><link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css"><link rel="stylesheet" href="components/maintenance-detail.css"><link rel="stylesheet" href="components/maintenance-issues.css">
+</head>
+<body data-page="issues">
+  <div id="capsule"></div>
+  <main class="list-page">
+    <div class="state-tabs" role="tablist" aria-label="异常处置状态" id="issueTabs"></div>
+    <section class="issue-query" aria-label="查询异常项">
+      <label class="issue-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="issueSearch" type="search" placeholder="搜索车辆、检查项、任务或上报人" aria-label="搜索异常项"></label>
+      <div class="list-toolbar"><button class="filter-chip" type="button" id="issueTypeChip" aria-haspopup="dialog"><span id="issueTypeLabel">全部类型</span><span class="filter-arrow">▾</span></button><button class="filter-chip" type="button" id="issueMine" aria-pressed="false">我上报的</button><button class="issue-reset" type="button" id="issueReset">重置</button></div>
+    </section>
+    <div class="issue-list-summary"><span id="issueScope">当前项目 · 跨任务跟踪</span><span id="issueCount" aria-live="polite"></span></div>
+    <div class="task-list" id="taskList" aria-live="polite"></div>
+  </main>
+  <div class="filter-sheet-overlay" id="filterSheet"><section class="filter-sheet" role="dialog" aria-modal="true" aria-labelledby="filterTitle"><div class="filter-sheet-handle"></div><div class="filter-sheet-header"><h2 class="filter-sheet-title" id="filterTitle">维护类型</h2><button type="button" class="filter-sheet-close" id="filterSheetClose" aria-label="关闭筛选">×</button></div><div id="filterSheetItems"></div></section></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance.js"></script><script src="components/maintenance-issues.js"></script>
+</body></html>

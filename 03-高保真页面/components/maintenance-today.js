@@ -1,0 +1,452 @@
+/* 今日维护：聚合当前用户今日任务，按车辆展示位置、在站状态与距离。 */
+(function () {
+  'use strict';
+  var api = window.MaintenanceTasks;
+  var loc = window.MAINTENANCE_LOCATION;
+  var project = CityStewardCommon.getCurrentProject();
+  var ALLOWED = ['project-manager', 'safety-officer'];
+  var FILTERS = [
+    { key: 'all', label: '全部' },
+    { key: 'near', label: '300米内' },
+    { key: 'mid', label: '300米–1公里' },
+    { key: 'far', label: '1–3公里' },
+    { key: 'remote', label: '3公里以上' },
+    { key: 'unknown', label: '距离未知' }
+  ];
+  var FILTER_LABELS = { all: '全部', near: '300米内', mid: '300米–1公里', far: '1–3公里', remote: '3公里以上', unknown: '距离未知', running: '进行中', overdue: '已逾期' };
+  var BAND_ORDER = { near: 0, mid: 1, far: 2, remote: 3, unknown: 4 };
+  var KIND_ORDER = { overdue: 0, running: 1, pending: 2, done: 3 };
+  var ICON = {
+    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+        chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+    empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+    wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L3 18l3 3 6.5-6.5a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-2.4z"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>'
+  };
+  var state = { filter: 'all', doneOpen: false, lastUpdate: '', expanded: {}, toolLists: {}, toolLabels: {}, materialKeys: [] };
+  var role = api ? api.role : CityStewardRole.getCurrentRole().id;
+
+  function esc(v) { return api ? api.esc(v) : String(v == null ? '' : v); }
+  function todayKey() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }); }
+  function timeLabel() { return new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false }); }
+  function dateLabel() {
+    var ymd = todayKey(), date = new Date(ymd + 'T12:00:00+08:00'), week = '日一二三四五六'[date.getUTCDay()];
+    return (+ymd.slice(5, 7)) + '月' + (+ymd.slice(8, 10)) + '日 · 周' + week;
+  }
+  function isFinished(t) { return ['completed', 'late-completed', 'invalid'].indexOf(t.status) > -1; }
+  function isDoneToday(t) { return ['completed', 'late-completed'].indexOf(t.status) > -1 && (t.completedAt || '').slice(0, 10) === todayKey(); }
+  function inToday(t) {
+    if (t.status === 'invalid') return false;
+    if (isDoneToday(t)) return true;
+    if (t.status === 'running') return true;
+    var date = (t.deadline || '').slice(0, 10);
+    return !!date && date <= todayKey();
+  }
+  function isMine(t) {
+    if (isFinished(t)) return t.ownerId === api.actor.id;
+    return t.ownerId ? t.ownerId === api.actor.id : true;
+  }
+  function taskKind(t) {
+    if (isDoneToday(t)) return 'done';
+    if (t.status === 'overdue') return 'overdue';
+    if (t.status === 'running') return 'running';
+    return 'pending';
+  }
+  function formatDistance(m) {
+    if (m == null) return '—';
+    return m < 1000 ? Math.round(m) + ' 米' : (m / 1000).toFixed(1) + ' 公里';
+  }
+  function operationLabel(value) { return value === 'working' ? '作业中' : value === 'idle' ? '空闲' : '未知'; }
+  function bandOf(distance) {
+    if (distance == null || !isFinite(distance)) return 'unknown';
+    if (distance <= 300) return 'near';
+    if (distance <= 1000) return 'mid';
+    if (distance <= 3000) return 'far';
+    return 'remote';
+  }
+  function isActiveVehicle(v) { return !!(v.flags && (v.flags.pending || v.flags.running || v.flags.overdue)); }
+  function vehiclePriority(v) {
+    if (v.flags.overdue) return 0;
+    if (v.flags.running) return 1;
+    if (v.flags.pending) return 2;
+    return 3;
+  }
+  function locationInfo(vehicle) {
+    if (!loc || typeof loc.getVehicleStatus !== 'function') return { status: null, distance: null, band: 'unknown', offline: false };
+    var status = loc.getVehicleStatus(vehicle.network, project.id);
+    var distance = status && status.distance != null ? status.distance : null;
+    return { status: status, distance: distance, band: bandOf(distance), offline: !!(status && status.onlineStatus === 'offline') };
+  }
+  function badge(vehicle, info) {
+    var s = info.status;
+    if (!s) return '<span class="loc-badge muted">定位不可用</span>';
+    if (s.onlineStatus === 'offline') return '<span class="loc-badge muted">离线</span>';
+    if (s.onlineStatus === 'location-error' || !s.displayLocated) return '<span class="loc-badge muted">定位异常</span>';
+    if (s.stationState === 'in') return '<span class="loc-badge ok">在站</span>';
+    if (s.stationState === 'out') return '<span class="loc-badge warn">站外</span>';
+    return '<span class="loc-badge muted">站点未知</span>';
+  }
+  function distanceHtml(info) {
+    if (info.distance == null) return '<span class="vehicle-distance muted">距离未知</span>';
+    return '<span class="vehicle-distance">距您 ' + formatDistance(info.distance) + (info.offline ? '<span class="vehicle-distance-note">末次</span>' : '') + '</span>';
+  }
+  function locationSummary(info) {
+    var s = info.status, parts = [];
+    if (!s) return '定位服务不可用';
+    if (s.onlineStatus === 'offline') {
+      parts.push('离线');
+      parts.push(s.lastLocatedAt ? '最后定位 ' + s.lastLocatedAt.slice(5) : '暂无有效定位');
+      if (s.distanceSource === 'last') parts.push('距离按末次位置');
+      return parts.join(' · ');
+    }
+    if (s.onlineStatus === 'location-error' || !s.displayLocated) {
+      parts.push('定位异常');
+      parts.push(s.lastLocatedAt ? '最后定位 ' + s.lastLocatedAt.slice(5) : '暂无有效定位');
+      return parts.join(' · ');
+    }
+    if (s.stationState === 'in') { parts.push(s.stationName || '项目站点'); parts.push(operationLabel(s.operationStatus)); }
+    else if (s.stationState === 'out') { parts.push('站外'); parts.push(operationLabel(s.operationStatus)); }
+    else { parts.push('站点未知'); parts.push(operationLabel(s.operationStatus)); }
+    if (s.lastLocatedAt) parts.push('最后定位 ' + s.lastLocatedAt.slice(5));
+    if (!s.userLocated) parts.push('当前定位不可用');
+    return parts.join(' · ');
+  }
+  function matchesFilter(vehicle, key) {
+    if (key === 'all') return isActiveVehicle(vehicle);
+    if (key === 'running') return !!vehicle.flags.running;
+    if (key === 'overdue') return !!vehicle.flags.overdue;
+    return isActiveVehicle(vehicle) && vehicle.band === key;
+  }
+  function scopedVehicles(data) {
+    return data.vehicles.filter(function (v) { return matchesFilter(v, state.filter); });
+  }
+  function scopedTasks(data) {
+    var seen = {}, list = [];
+    scopedVehicles(data).forEach(function (v) {
+      v.tasks.forEach(function (t) { if (!seen[t.id]) { seen[t.id] = true; list.push(t); } });
+    });
+    return list;
+  }
+  function initFilterFromUrl() {
+    var key = new URLSearchParams(location.search).get('filter');
+    if (key && FILTER_LABELS[key]) state.filter = key;
+  }
+  function backUrlWithFilter() {
+    var url = new URL(location.href);
+    if (state.filter === 'all') url.searchParams.delete('filter');
+    else url.searchParams.set('filter', state.filter);
+    return url.href;
+  }
+  function taskRow(t) {
+    var kind = taskKind(t);
+    var action = kind === 'running' ? '继续' : kind === 'done' ? '查看' : '开始';
+    var actionClass = kind === 'running' ? 'continue' : kind === 'done' ? 'view' : '';
+    var issues = api.issueCounts(t);
+    var meta = [];
+    if (t.type) meta.push(esc(t.type));
+    meta.push(t.deadline ? '截止 ' + esc(t.deadline) : '未设置截止时间');
+    var issueHtml = issues.total ? '<span class="task-issue">异常 ' + issues.done + '/' + issues.total + '</span>' : '';
+    return '<a class="today-task" href="' + esc(api.detailUrl(t.id)) + '&from=today">' +
+      '<div class="task-top"><span class="task-title" title="' + esc(t.plan) + '">' + esc(t.plan) + '</span><span class="tag ' + esc(t.status) + '">' + esc(t.statusText) + '</span></div>' +
+      '<div class="task-bottom"><span class="task-meta-inline' + (t.status === 'overdue' ? ' late' : '') + '">' + meta.join(' · ') + '</span><span class="task-right">' + issueHtml + '<span class="task-action ' + actionClass + '">' + action + '</span></span></div>' +
+      '</a>';
+  }
+  function taskSort(a, b) {
+    var diff = KIND_ORDER[taskKind(a)] - KIND_ORDER[taskKind(b)];
+    if (diff) return diff;
+    return String(a.deadline || '').localeCompare(String(b.deadline || ''));
+  }
+  function toolsFor(tasks) {
+    var seen = {}, list = [];
+    tasks.forEach(function (task) {
+      api.taskTools(task).forEach(function (name) { if (!seen[name]) { seen[name] = true; list.push(name); } });
+    });
+    return list;
+  }
+  function toolsLine(vehicle, tasks) {
+    var tools = toolsFor(tasks);
+    if (!tools.length) return '';
+    state.toolLists[vehicle.key] = tools;
+    state.toolLabels[vehicle.key] = vehicle.plate || vehicle.network || '车辆';
+    var preview = tools.slice(0, 3).join('、') + (tools.length > 3 ? '…' : '');
+    return '<button type="button" class="vehicle-tools" data-vehicle-tools="' + esc(vehicle.key) + '" aria-haspopup="dialog"><span class="vehicle-tools-icon">' + ICON.wrench + '</span><span class="vehicle-tools-text"><b>所需工具：</b>' + esc(preview) + '</span><span class="vehicle-tools-action">查看</span></button>';
+  }
+  function materialsFor(tasks) {
+    var materials = window.MaintenanceMaterials;
+    if (!materials || typeof materials.aggregateTasks !== 'function') return [];
+    try { return materials.aggregateTasks(tasks); } catch (e) { return []; }
+  }
+  function materialNames(items) {
+    var seen = {}, list = [];
+    items.forEach(function (item) {
+      var name = String(item.name == null ? '' : item.name).trim();
+      if (name && !seen[name]) { seen[name] = true; list.push(name); }
+    });
+    return list;
+  }
+  function vehicleMaterialsUrl(vehicle) {
+    var label = vehicle.plate || vehicle.network || '车辆';
+    return 'maintenance-materials.html?scope=today&role=' + encodeURIComponent(role) +
+      '&vehicles=' + encodeURIComponent(vehicle.key) +
+      '&scopeLabel=' + encodeURIComponent(label) +
+      '&return=' + encodeURIComponent(backUrlWithFilter());
+  }
+  function materialsLine(vehicle, tasks) {
+    var items = materialsFor(tasks);
+    if (!items.length) return '';
+    var names = materialNames(items);
+    if (!names.length) return '';
+    var label = vehicle.plate || vehicle.network || '车辆';
+    var preview = names.slice(0, 3).join('、') + (names.length > 3 ? '…' : '');
+    return '<a class="vehicle-materials" href="' + esc(vehicleMaterialsUrl(vehicle)) + '" aria-label="查看' + esc(label) + '所需物料清单，共 ' + items.length + ' 项"><span class="vehicle-materials-icon">' + ICON.box + '</span><span class="vehicle-materials-text"><b>所需物料：</b>' + esc(preview) + '</span><span class="vehicle-materials-action">查看</span></a>';
+  }
+  function vehicleCard(vehicle, info, band) {
+    var tasks = vehicle.tasks.filter(function (t) { return taskKind(t) !== 'done'; }).sort(taskSort);
+    var sub = vehicle.network || '未记录';
+    var expanded = !!state.expanded[vehicle.key];
+    var shown = expanded ? tasks : tasks.slice(0, 1);
+    var more = tasks.length > 1 ? '<button type="button" class="more-tasks" data-expand-tasks="' + esc(vehicle.key) + '" aria-expanded="' + expanded + '"><span>' + (expanded ? '收起其他任务' : '另有 ' + (tasks.length - 1) + ' 项任务') + '</span><span class="more-chevron' + (expanded ? ' up' : '') + '">' + ICON.chevron + '</span></button>' : '';
+    return '<article class="today-vehicle" data-group="' + band + '">' +
+      '<div class="vehicle-head"><span class="vehicle-plate">' + esc(vehicle.plate || '未登记车牌') + '</span><span class="vehicle-head-right">' + badge(vehicle, info) + distanceHtml(info) + '</span></div>' +
+      '<div class="vehicle-sub">' + esc(sub) + '</div>' +
+      '<div class="vehicle-location-line">' + ICON.pin + '<span title="' + esc(locationSummary(info)) + '">' + esc(locationSummary(info)) + '</span></div>' +
+      toolsLine(vehicle, tasks) +
+      materialsLine(vehicle, tasks) +
+      '<div class="vehicle-tasks">' + shown.map(function (t) { return taskRow(t); }).join('') + more + '</div>' +
+      '</article>';
+  }
+  function build() {
+    var today = todayKey();
+    var tasks = api.all().filter(inToday).filter(isMine);
+    var map = {}, vehicles = [];
+    tasks.forEach(function (t) {
+      var key = t.network || t.plate || t.id;
+      var vehicle = map[key];
+      if (!vehicle) { vehicle = map[key] = { key: key, network: t.network || '', plate: t.plate || '', vehicle: t.vehicle || '', tasks: [] }; vehicles.push(vehicle); }
+      vehicle.tasks.push(t);
+    });
+    vehicles.forEach(function (v) {
+      v.info = locationInfo(v);
+      v.band = v.info.band;
+      v.flags = { overdue: false, running: false, pending: false, done: false };
+      v.tasks.forEach(function (t) { v.flags[taskKind(t)] = true; });
+    });
+    vehicles.sort(function (a, b) {
+      var diff = vehiclePriority(a) - vehiclePriority(b);
+      if (diff) return diff;
+      diff = BAND_ORDER[a.band] - BAND_ORDER[b.band];
+      if (diff) return diff;
+      var da = a.tasks.map(function (t) { return t.deadline || '9999'; }).sort()[0] || '9999';
+      var db = b.tasks.map(function (t) { return t.deadline || '9999'; }).sort()[0] || '9999';
+      if (da !== db) return da.localeCompare(db);
+      var ma = a.info.distance != null ? a.info.distance : Infinity;
+      var mb = b.info.distance != null ? b.info.distance : Infinity;
+      return ma - mb;
+    });
+    var counts = { all: 0, near: 0, mid: 0, far: 0, remote: 0, unknown: 0, running: 0, overdue: 0 };
+    vehicles.forEach(function (v) {
+      if (!isActiveVehicle(v)) return;
+      counts.all++;
+      counts[v.band]++;
+      if (v.flags.running) counts.running++;
+      if (v.flags.overdue) counts.overdue++;
+    });
+    var doneTasks = tasks.filter(function (t) { return taskKind(t) === 'done'; }).sort(function (a, b) { return String(b.completedAt || '').localeCompare(String(a.completedAt || '')); });
+    return { today: today, tasks: tasks, vehicles: vehicles, counts: counts, doneTasks: doneTasks };
+  }
+  function renderHero(data) {
+    var running = data.tasks.filter(function (t) { return t.status === 'running'; }).length;
+    var overdue = data.tasks.filter(function (t) { return t.status === 'overdue'; }).length;
+    var runningActive = state.filter === 'running';
+    var overdueActive = state.filter === 'overdue';
+    state.lastUpdate = timeLabel();
+    document.getElementById('todayHero').innerHTML =
+      '<div class="hero-top">' +
+      '<span class="hero-context"><span class="hero-date">' + esc(dateLabel()) + '</span><span class="hero-project" title="' + esc(project.name) + '">' + esc(project.name) + '</span></span>' +
+      '<span class="hero-update">更新于 ' + state.lastUpdate + '</span>' +
+      '</div>' +
+      '<div class="hero-metrics">' +
+      '<div class="metric"><strong>' + data.vehicles.length + '</strong><span>今日车辆</span></div>' +
+      '<div class="metric"><strong>' + data.tasks.length + '</strong><span>今日任务</span></div>' +
+      '<button type="button" class="metric metric-action' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中任务筛选车辆，共 ' + running + ' 项进行中任务"><strong>' + running + '</strong><span>进行中</span></button>' +
+      '<button type="button" class="metric metric-action' + (overdueActive ? ' active' : '') + (overdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期任务筛选车辆，共 ' + overdue + ' 项逾期任务"><strong>' + overdue + '</strong><span>已逾期</span></button>' +
+      '<div class="metric"><strong>' + data.doneTasks.length + '</strong><span>今日完成</span></div>' +
+      '</div>';
+  }
+  function renderMaterials(data) {
+    var el = document.getElementById('todayMaterials');
+    var materials = window.MaintenanceMaterials;
+    if (!el || !materials) { if (el) { el.hidden = true; el.innerHTML = ''; } state.materialKeys = []; return; }
+    var vehicles = scopedVehicles(data);
+    state.materialKeys = vehicles.map(function (v) { return v.key; });
+    var materialData;
+    try { materialData = materials.todayData(scopedTasks(data)); } catch (e) { el.hidden = true; el.innerHTML = ''; return; }
+    var summary = materialData.summary;
+    var scopeText = state.filter === 'all' ? '' : '，当前筛选' + FILTER_LABELS[state.filter];
+    el.hidden = false;
+    el.innerHTML = '<button type="button" class="today-material-entry" data-today-materials aria-haspopup="page" aria-label="物料清单' + scopeText + '，共 ' + summary.count + ' 项物料"><span class="today-material-icon">' + ICON.box + '</span><span class="today-material-label">物料清单</span><span class="today-material-count" aria-hidden="true">' + summary.count + '</span></button>';
+  }
+  function syncQuick(hasVehicles) {
+    var bar = document.getElementById('todayActions');
+    if (!bar) return;
+    var hasMaterials = !!document.querySelector('#todayMaterials [data-today-materials]');
+    bar.hidden = !hasVehicles;
+    bar.classList.toggle('single', !hasMaterials);
+  }
+  function renderFilters(data) {
+    var activeTask = state.filter === 'running' ? '进行中' : state.filter === 'overdue' ? '已逾期' : '';
+    var html = '';
+    if (activeTask) {
+      html += '<button type="button" class="today-filter today-filter-task" data-clear-task-filter aria-pressed="true" aria-label="清除' + activeTask + '筛选，当前 ' + data.counts[state.filter] + ' 辆车"><span>' + activeTask + ' ' + data.counts[state.filter] + ' 辆</span><span class="today-filter-x" aria-hidden="true">×</span></button>';
+    }
+    html += FILTERS.map(function (f) {
+      var active = state.filter === f.key;
+      return '<button type="button" class="today-filter' + (active ? ' active' : '') + '" data-filter="' + f.key + '" aria-pressed="' + active + '"><span>' + f.label + '</span><span class="today-filter-count">' + data.counts[f.key] + ' 辆</span></button>';
+    }).join('');
+    document.getElementById('todayFilters').innerHTML = html;
+  }
+  function renderContent(data) {
+    var list = data.vehicles.filter(function (v) { return matchesFilter(v, state.filter); });
+    var content = document.getElementById('todayContent');
+    if (!data.tasks.length) {
+      content.innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>今日暂无维护任务</strong><p>当前账号名下没有今日到期、逾期或进行中的任务</p><div class="today-empty-actions"><button type="button" class="task-action" data-scan-vehicle>扫码找任务</button><a class="task-action view" href="maintenance-tasks.html?role=' + encodeURIComponent(role) + '">查看全部维护任务</a></div></div>';
+      return;
+    }
+    if (!list.length) {
+      var taskLabel = state.filter === 'running' ? '进行中' : state.filter === 'overdue' ? '已逾期' : '';
+      var title = state.filter === 'all' ? '今日待处理任务已完成' : taskLabel ? '没有' + taskLabel + '的车辆' : '没有符合筛选的车辆';
+      var desc = state.filter === 'all' ? '可查看下方今日已完成记录' : taskLabel ? '可清除筛选查看全部待处理车辆' : '切换其他距离筛选查看今日任务';
+      content.innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>' + title + '</strong><p>' + desc + '</p></div>';
+      return;
+    }
+    content.innerHTML = list.map(function (v) { return vehicleCard(v, v.info, v.band); }).join('');
+  }
+  function renderDone(data) {
+    var section = document.getElementById('todayDone');
+    if (state.filter !== 'all' || !data.doneTasks.length) { section.hidden = true; return; }
+    section.hidden = false;
+    section.classList.toggle('open', state.doneOpen);
+    section.innerHTML = '<button type="button" class="done-toggle" data-toggle-done aria-expanded="' + state.doneOpen + '"><span>今日已完成<small>' + data.doneTasks.length + ' 项</small></span><span class="done-chevron">' + ICON.chevron + '</span></button>' +
+      (state.doneOpen ? '<div class="done-list">' + data.doneTasks.map(function (t) {
+        return '<a class="done-task" href="' + esc(api.detailUrl(t.id)) + '&from=today"><div class="done-main"><strong>' + esc((t.plate ? t.plate + ' · ' : '') + t.plan) + '</strong><span>完成时间 ' + esc(t.completedAt || '—') + '</span></div><span class="tag ' + esc(t.status) + '">' + esc(t.statusText) + '</span></a>';
+      }).join('') + '</div>' : '');
+  }
+  function render() {
+    if (!api || !api.all) return;
+    var data;
+    try { data = build(); } catch (e) { toast(e.message); return; }
+    state.toolLists = {};
+    state.toolLabels = {};
+    renderHero(data);
+    renderMaterials(data);
+    syncQuick(data.vehicles.length > 0);
+    renderFilters(data);
+    renderContent(data);
+    renderDone(data);
+    requestAnimationFrame(centerActiveFilter);
+  }
+  function centerActiveFilter() {
+    var filters = document.getElementById('todayFilters');
+    if (!filters) return;
+    var active = filters.querySelector('.today-filter.active');
+    if (!active) return;
+    var rowRect = filters.getBoundingClientRect();
+    var activeRect = active.getBoundingClientRect();
+    filters.scrollLeft += activeRect.left - rowRect.left - (filters.clientWidth - activeRect.width) / 2;
+  }
+  function openToolSheet(key) {
+    var list = state.toolLists[key] || [];
+    if (!list.length) return;
+    var sheet = document.getElementById('toolSheet');
+    document.getElementById('toolSheetTitle').textContent = (state.toolLabels[key] || '车辆') + ' 所需工具';
+    document.getElementById('toolSheetBody').innerHTML = '<div class="tool-sheet-list">' + list.map(function (name) {
+      return '<div class="tool-sheet-item">' + ICON.wrench + '<span>' + esc(name) + '</span></div>';
+    }).join('') + '</div><p class="tool-sheet-note">请开始检查前备齐所需工具。</p>';
+    sheet.classList.add('show');
+    sheet.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+    document.getElementById('toolSheetClose').focus();
+  }
+  function closeToolSheet() {
+    var sheet = document.getElementById('toolSheet');
+    sheet.classList.remove('show');
+    sheet.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('modal-open');
+  }
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+  function bind() {
+    document.getElementById('todayScan').addEventListener('click', function () { location.href = api.scanUrl('vehicle'); });
+    document.getElementById('todayMaterials').addEventListener('click', function (e) {
+      if (!e.target.closest('[data-today-materials]')) return;
+      var url = 'maintenance-materials.html?scope=today&role=' + encodeURIComponent(role) + '&return=' + encodeURIComponent(backUrlWithFilter());
+      if (state.filter !== 'all') {
+        url += '&vehicles=' + encodeURIComponent(state.materialKeys.join(',')) + '&scopeLabel=' + encodeURIComponent(FILTER_LABELS[state.filter]);
+      }
+      location.href = url;
+    });
+    document.getElementById('todayHero').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-hero-filter]');
+      if (!button) return;
+      var key = button.dataset.heroFilter;
+      state.filter = state.filter === key ? 'all' : key;
+      render();
+    });
+    document.getElementById('todayFilters').addEventListener('click', function (e) {
+      if (e.target.closest('[data-clear-task-filter]')) { state.filter = 'all'; render(); return; }
+      var button = e.target.closest('[data-filter]');
+      if (!button) return;
+      state.filter = button.dataset.filter;
+      render();
+    });
+    document.getElementById('todayDone').addEventListener('click', function (e) {
+      if (!e.target.closest('[data-toggle-done]')) return;
+      state.doneOpen = !state.doneOpen;
+      render();
+    });
+    document.getElementById('todayContent').addEventListener('click', function (e) {
+      if (e.target.closest('[data-scan-vehicle]')) { location.href = api.scanUrl('vehicle'); return; }
+      var toolButton = e.target.closest('[data-vehicle-tools]');
+      if (toolButton) { openToolSheet(toolButton.dataset.vehicleTools); return; }
+      var button = e.target.closest('[data-expand-tasks]');
+      if (!button) return;
+      var key = button.dataset.expandTasks;
+      state.expanded[key] = !state.expanded[key];
+      render();
+    });
+    document.getElementById('toolSheetClose').addEventListener('click', closeToolSheet);
+    document.getElementById('toolSheet').addEventListener('click', function (e) {
+      if (e.target === this) closeToolSheet();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && document.getElementById('toolSheet').classList.contains('show')) closeToolSheet();
+    });
+    window.addEventListener('storage', function (e) { if (e.key === api.key) render(); });
+    window.addEventListener('pageshow', render);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
+    setInterval(render, 30000);
+  }
+  function permissionView() {
+    document.getElementById('todayHero').innerHTML = '';
+    var bar = document.getElementById('todayActions');
+    if (bar) bar.hidden = true;
+    document.getElementById('todayFilters').innerHTML = '';
+    document.getElementById('todayContent').innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>当前角色没有今日维护权限</strong><p>请选择项目经理或应急运维员后查看今日任务</p><a class="task-action view" href="city-steward-home.html?choose=1">选择工作角色</a></div>';
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    TopCapsule.mount(document.getElementById('capsule'), {
+      title: '今日维护',
+      back: function () { location.href = 'maintenance-workspace.html?tab=service&role=' + encodeURIComponent(role); },
+      onExit: function () { location.href = 'maintenance-workspace.html?tab=service&role=' + encodeURIComponent(role); }
+    });
+    if (!api || !ALLOWED.includes(role)) { permissionView(); return; }
+    initFilterFromUrl();
+    bind();
+    render();
+  });
+})();

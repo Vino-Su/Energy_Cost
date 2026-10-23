@@ -347,7 +347,7 @@ function svg(name, color) {
 /* ============ 页面数据（端 → 模块 → 页面） ============ */
 const DIR = '03-高保真页面/';
 // 最近迭代的页面（基于近期版本：品质巡查模块优化）
-const UPDATED = new Set(['maintenance-workspace','maintenance-tasks','maintenance-task-detail','inspection-map','inspection-problem-detail','map-workbench','home','car-home','car-problem-detail','car-task-running','inspection-management','vehicle-management']);
+const UPDATED = new Set(['maintenance-workspace','maintenance-today','maintenance-tasks','maintenance-scan','maintenance-materials','maintenance-issues','maintenance-issue-detail','maintenance-task-detail','inspection-map','inspection-problem-detail','map-workbench','home','car-home','car-problem-detail','car-task-running','inspection-management','vehicle-management']);
 
 const PLATFORMS = [
     {
@@ -375,7 +375,7 @@ const PLATFORMS = [
             { title: '工作台与通用', pages: [
                 { f:'home',              n:'城市管家工作台',   d:'首页工作台 · 标准版', icon:'home' },
                 { f:'home-ocr',          n:'城市管家-OCR版',   d:'首页工作台 · OCR识别版', icon:'home' },
-                { f:'city-steward-home', n:'城市管家',         d:'统一入口 · 驾驶员 / 巡查员 / 项目经理 / 安全员', icon:'layout' },
+                { f:'city-steward-home', n:'城市管家',         d:'统一入口 · 驾驶员 / 巡查员 / 项目经理 / 应急运维员', icon:'layout' },
                 { f:'layout',            n:'APP 整体框架',     d:'底部 Tab 框架演示', icon:'layout' },
                 { f:'profile',           n:'我的',             d:'个人中心页面', icon:'user' },
                 { f:'qrcode',            n:'我的二维码',       d:'驾驶员身份二维码', icon:'qr' },
@@ -404,9 +404,13 @@ const PLATFORMS = [
                 { f:'repair-bottomsheet',n:'故障报修',       d:'底部弹窗报修上报', icon:'wrench' },
             ]},
             { title: '日常维护', pages: [
-                { f:'maintenance-workspace?role=project-manager&tab=service', n:'维护服务', d:'项目经理 / 安全员 · 维保管理', icon:'wrench' },
-                { f:'maintenance-tasks?role=project-manager', n:'日常维护任务', d:'状态分组 · 周期任务查询', icon:'task' },
-                { f:'maintenance-task-detail?role=project-manager&id=M-X1SW-DAY-001', n:'日常维护执行', d:'双Tab · X1-SW 50项日检 · 异常处置', icon:'check' },
+                { f:'maintenance-workspace?role=project-manager&tab=service', n:'维护服务', d:'项目经理 / 应急运维员 · 维保管理', icon:'wrench' },
+                { f:'maintenance-today?role=project-manager', n:'今日维护', d:'今日任务总览 · 车辆扫码找任务 · 在站距离与所需工具', icon:'task' },
+                { f:'maintenance-scan?mode=vehicle&role=project-manager', n:'车辆扫码', d:'车找任务 · 任务找车 · 一致性核验', icon:'qr' },
+                { f:'maintenance-tasks?role=project-manager', n:'日常维护任务', d:'状态分组 · 扫码找车 · 周期任务查询', icon:'task' },
+                { f:'maintenance-issues?role=project-manager', n:'日常维护异常项', d:'跨任务跟踪 · 报修与处置 · 来源追溯', icon:'wrench' },
+                { f:'maintenance-materials?scope=today&role=project-manager', n:'维保物料清单', d:'今日/任务级物料 · 件号版本数量 · 领料二维码', icon:'qr' },
+                { f:'maintenance-task-detail?role=project-manager&id=M-X1SW-DAY-001', n:'日常维护执行', d:'三Tab · X1-SW 50项日检 · 异常处置 · 所需工具/物料', icon:'check' },
             ]},
             { title: '品质巡查', pages: [
                 { f:'inspection-management',        n:'城市管家 · 巡查员', d:'巡查员角色 · 地图 / 快捷操作 / 服务', icon:'shield' },

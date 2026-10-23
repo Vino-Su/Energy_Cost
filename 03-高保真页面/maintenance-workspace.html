@@ -11,7 +11,7 @@
     #capsule .tc-title.tc-context-trigger { position: absolute; left: 64px; right: 112px; min-width: 0; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; cursor: pointer; font-size: 14px; }
     .tc-context-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tc-context-divider { flex: none; color: #00000040; }
-    .tc-context-role { flex: none; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1677ff; font-weight: 500; }
+    .tc-context-role { flex: none; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1677ff; font-weight: 500; }
     .tc-context-chevron { width: 13px; height: 13px; flex: none; color: #00000073; }
     .tc-context-trigger:active { opacity: .7; }
     .context-picker-overlay { position: fixed; inset: 0; z-index: 3200; display: none; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.5); }
@@ -47,7 +47,7 @@
       <div class="context-picker__group"><span class="context-picker__label">角色</span><div id="contextRoleOptions"></div></div>
     </section>
   </div>
-  <!-- 项目经理、安全员本期仅有服务权限，不提供地图或外部工作台 Tab。 -->
+  <!-- 项目经理、应急运维员本期仅有服务权限，不提供地图或外部工作台 Tab。 -->
   <nav class="workspace-tabs" aria-label="城市管家导航">
     <button type="button" class="app-tab active" id="tab-service" aria-label="服务" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>

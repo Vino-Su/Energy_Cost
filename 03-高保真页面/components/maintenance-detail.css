@@ -1,4 +1,4 @@
-/* 双 Tab 详情：车辆身份持续可见，维护项目与任务信息按使用频率分开。 */
+/* 三 Tab 详情：检查记录、异常处置、任务背景分别承载。 */
 html{max-width:430px}
 #capsule,.action-bar,.sheet{max-width:430px}
 body[data-page="detail"] .detail-page{padding:56px 0 calc(114px + env(safe-area-inset-bottom));background:#f5f5f5;min-height:100vh}
@@ -6,7 +6,7 @@ body[data-page="detail"] .detail-page{padding:56px 0 calc(114px + env(safe-area-
 .vehicle-identity{padding:10px 16px;border-bottom:1px solid #e8e8e8;background:#fff}
 .vehicle-identity>div{display:flex;align-items:center;gap:6px;min-height:20px}
 .vehicle-identity .identity-network{font-size:15px;font-weight:600;letter-spacing:.2px;line-height:20px}
-.vehicle-identity .identity-type{color:#4e5969;font-size:12px;line-height:20px}
+.vehicle-identity .identity-type,.vehicle-identity .identity-cycle{color:#4e5969;font-size:12px;line-height:20px}
 .vehicle-identity .identity-divider{color:#00000040;font-size:12px;line-height:20px}
 body[data-page="detail"] .vehicle-identity .tag{line-height:20px;padding:0 7px;font-size:12px}
 .vehicle-identity .identity-plan{margin-top:2px;color:#1f2329;font-size:16px;font-weight:600;line-height:24px;overflow-wrap:anywhere}
@@ -24,7 +24,23 @@ body[data-page="detail"] .vehicle-identity .tag{line-height:20px;padding:0 7px;f
 .verification-gate strong{display:block;font-size:12px;font-weight:500;line-height:18px}
 .verification-gate p{margin-top:2px;font-size:12px;line-height:18px;color:#00000073;overflow-wrap:anywhere}
 .verification-gate button{min-height:44px;padding:0 8px;border:1px solid #1677ff;border-radius:8px;background:#fff;color:#1677ff;font-size:12px;white-space:nowrap}
-.inspection-tools{position:sticky;top:166px;z-index:20;padding:8px 16px;background:#fff;border-bottom:1px solid #e8e8e8}
+.verification-gate.success{border-color:#b7eb8f;background:#f6ffed;color:#389e0d}
+.verification-gate.success p{color:#5b8c3e}
+.task-tools{display:flex;align-items:center;gap:8px;width:calc(100% - 32px);margin:12px 16px 0;padding:10px 12px;border:1px solid #e5e6eb;border-radius:8px;background:#fff;color:#1f2329;text-align:left}
+.task-tools-icon{display:inline-flex;flex:none;color:#1677ff}
+.task-tools-icon svg{width:20px;height:20px}
+.task-tools-text{flex:1;min-width:0}
+.task-tools-text strong{display:block;font-size:12px;line-height:18px;font-weight:500}
+.task-tools-text small{display:block;margin-top:1px;font-size:12px;line-height:18px;color:#86909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.task-tools-action{flex:none;font-size:12px;color:#1677ff;white-space:nowrap}
+.task-materials{border-color:#b7eb8f;background:#f6ffed}
+.task-materials .task-tools-icon{color:#389e0d}
+.task-materials .task-tools-action{color:#389e0d}
+.tool-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.tool-list-item{display:flex;align-items:center;gap:7px;min-width:0;min-height:40px;padding:0 10px;border-radius:8px;background:#f7f8fa;color:#1f2329;font-size:13px}
+.tool-list-item svg{width:16px;height:16px;flex:none;color:#1677ff}
+.tool-list-item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inspection-tools{position:sticky;top:var(--tools-sticky-top,166px);z-index:20;padding:8px 16px;background:#fff;border-bottom:1px solid #e8e8e8}
 .check-filters{display:flex;align-items:center;gap:4px;min-height:36px;margin-bottom:4px}
 .check-filters button{flex:none;min-height:32px;border:1px solid transparent;border-radius:4px;background:#f5f5f5;color:#00000073;padding:0 8px;font-size:12px;white-space:nowrap}
 .check-filters button.active{background:#e6f4ff;color:#1677ff;font-weight:500}
@@ -36,8 +52,9 @@ body[data-page="detail"] .vehicle-identity .tag{line-height:20px;padding:0 7px;f
 .check-search input{width:100%;min-width:0;height:34px;border:0;outline:0;background:transparent;color:#000000d9;font-size:12px}
 .check-search:focus-within{border-color:#1677ff;box-shadow:0 0 0 2px #e6f4ff}
 .check-list{padding:12px 12px 4px}
-.check-system{margin-bottom:12px;border:1px solid #e8e8e8;border-radius:12px;background:#fff;overflow:hidden}
-.system-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:12px;border:0;border-bottom:1px solid #e8e8e8;background:#fff;color:#000000d9;text-align:left}
+.check-system{margin-bottom:12px;border:1px solid #e8e8e8;border-radius:12px;background:#fff}
+.system-toggle{position:sticky;top:var(--system-sticky-top,259px);z-index:19;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:12px;border:0;border-bottom:1px solid #e8e8e8;border-radius:11px 11px 0 0;background:#fff;color:#000000d9;text-align:left}
+.system-toggle[aria-expanded="false"]{border-bottom:0;border-radius:11px}
 .system-toggle>span:first-child{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 .system-toggle small{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;background:#e6f4ff;color:#1677ff;font-size:12px;font-weight:500}
 .system-count{color:#00000073;font-size:12px}
@@ -70,6 +87,43 @@ body[data-page="detail"] .action-bar{max-width:430px;padding:8px 16px calc(12px 
 .action-buttons button{flex:1}
 .action-buttons .secondary{flex:0 0 36%}
 .action-bar>button.primary{width:100%}
-.check-card,.check-system,#conclusion{scroll-margin-top:272px}
+.check-card,.check-system,#conclusion{scroll-margin-top:calc(var(--system-sticky-top,259px) + 56px)}
 @media(max-width:360px){.check-filters button{padding:0 6px}.check-filters{gap:3px}.system-items{padding:0 8px 4px}.check-list{padding-left:8px;padding-right:8px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.issues-panel{min-height:calc(100vh - 170px);padding-bottom:16px}
+.issue-filters{display:flex;flex-wrap:wrap;gap:8px;padding:16px 12px 12px}
+.issue-filters button{min-height:32px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;color:#00000073;padding:4px 8px;font-size:12px}
+.issue-filters button[aria-pressed="true"]{color:#1677ff;background:#e6f4ff;border-color:#91caff}
+.issue-list{display:grid;gap:12px;padding:0 12px}
+.issue-card{min-width:0;padding:16px;border:1px solid #e8e8e8;border-radius:12px;background:#fff;scroll-margin-top:190px}
+.issue-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#00000073;font-size:12px;line-height:18px}
+.issue-status{flex:none;padding:2px 8px;border-radius:4px;font-size:12px}
+.issue-status.pending{color:#ad6800;background:#fffbe6}
+.issue-status.reported{color:#1677ff;background:#e6f4ff}
+.issue-status.resolved{color:#389e0d;background:#f6ffed}
+.issue-card h3{margin-top:8px;font-size:14px;font-weight:600;line-height:22px;white-space:pre-line;overflow-wrap:anywhere}
+.issue-standard{margin-top:8px;color:#00000073;font-size:12px;line-height:18px;white-space:pre-line;overflow-wrap:anywhere}
+.issue-description{margin-top:12px;color:#000000d9;font-size:14px;line-height:22px;white-space:pre-wrap;overflow-wrap:anywhere}
+.issue-media-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.issue-media{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:4px 8px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;color:#1677ff;font-size:12px}
+.issue-media svg{width:16px;height:16px}
+.issue-facts{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:12px;line-height:18px}
+.issue-facts span{color:#00000073}.issue-facts strong{font-weight:500}
+.issue-latest{padding:12px;margin-top:12px;border-radius:8px;background:#f5f5f5;overflow-wrap:anywhere}
+.issue-latest b{font-size:12px;font-weight:500}.issue-latest p{margin:4px 0;font-size:14px;line-height:22px;white-space:pre-wrap}
+.issue-latest small{font-size:12px;color:#00000073;line-height:18px}
+.issue-repair-link{width:100%;margin-top:12px;padding:8px 0;min-height:32px;border:0;background:transparent;text-align:left;font-size:12px;color:#1677ff;overflow-wrap:anywhere}
+.disposal-grid{margin-top:8px}
+.issue-card-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #e8e8e8}
+.issue-action{min-height:32px;padding:4px 8px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;font-size:12px;color:#000000d9}
+.issue-action.emphasis{border-color:#1677ff;color:#1677ff}
+.issue-text-button{margin-right:auto;border:0;background:transparent;min-height:32px;color:#1677ff;font-size:12px;padding:4px 0}
+.issue-empty{text-align:center;padding:32px 16px;color:#00000073;background:#fff;border-radius:12px}
+.issue-empty svg{width:36px;height:36px;margin-bottom:12px;color:#bfbfbf}
+.issue-empty h3{font-size:14px;font-weight:500}.issue-empty p{margin-top:8px;font-size:12px;line-height:18px}
+.issue-timeline{list-style:none;margin:16px 0 0;padding:0 0 0 12px;border-left:2px solid #e6f4ff}
+.issue-timeline li{position:relative;margin-bottom:16px;padding-left:8px;overflow-wrap:anywhere}
+.issue-timeline li:before{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:#1677ff;left:-17px;top:6px}
+.issue-timeline strong{font-size:14px;font-weight:500}.issue-timeline p,.issue-preserve{white-space:pre-wrap;overflow-wrap:anywhere}
+.issue-timeline small{font-size:12px;line-height:18px;color:#00000073}
+.detail-tabs button .issue-tab-count{background:#fffbe6;color:#ad6800}

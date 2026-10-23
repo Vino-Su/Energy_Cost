@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>车辆今日任务 - 城市管家</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
+  <link rel="stylesheet" href="components/maintenance-vehicle-tasks.css">
+</head>
+<body data-page="vehicle-tasks">
+  <div id="capsule"></div>
+  <main class="vehicle-tasks-page">
+    <section id="vehicleHero" aria-label="扫描车辆信息"></section>
+    <div id="vehicleVerified" class="vehicle-verified" hidden></div>
+    <section id="vehicleTodo" aria-label="今日待办任务"></section>
+    <section id="vehicleDone" class="vehicle-done" hidden></section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance-location-data.js"></script><script src="components/maintenance-scan-session.js"></script><script src="components/maintenance.js"></script><script src="components/maintenance-vehicle-tasks.js"></script>
+</body></html>

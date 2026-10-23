@@ -6,7 +6,7 @@
         { id: 'driver', name: '驾驶员', description: '用车任务、车务上报与车辆维保', workspace: 'vehicle-management.html', icon: '<path d="M5 17H3V9l2-5h14l2 5v8h-2M5 17v3M19 17v3M3 9h18M5 17h14"/><circle cx="7" cy="13" r="1"/><circle cx="17" cy="13" r="1"/>' },
         { id: 'inspector', name: '巡查员', description: '巡查任务、品质事件与车务上报', workspace: 'inspection-management.html', icon: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 3h6v4H9zM8 12l3 3 5-5"/>' },
         { id: 'project-manager', name: '项目经理', description: '车辆日常维护任务与执行记录', workspace: 'maintenance-workspace.html', icon: '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M8 6V3h8v3M3 12h18M10 12v3h4v-3"/>' },
-        { id: 'safety-officer', name: '安全员', description: '车辆日常检查与异常处置', workspace: 'maintenance-workspace.html', icon: '<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>' }
+        { id: 'safety-officer', name: '应急运维员', description: '车辆日常检查与异常处置', workspace: 'maintenance-workspace.html', icon: '<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>' }
     ];
     var scriptUrl = document.currentScript && document.currentScript.src;
     var pageBase = new URL('../', scriptUrl || new URL('components/city-steward-role.js', window.location.href));

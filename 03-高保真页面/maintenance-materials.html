@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1677ff">
+  <title>维保物料清单 - 城市管家</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
+  <link rel="stylesheet" href="components/maintenance-materials.css">
+</head>
+<body data-page="materials">
+  <div id="capsule"></div>
+  <main class="materials-page">
+    <section class="materials-hero" id="materialsHero" aria-label="物料清单概览"></section>
+    <section class="materials-context" id="materialsContext" aria-label="任务物料摘要" hidden></section>
+    <section class="materials-toolbar" id="materialsToolbar" aria-label="物料清单筛选" hidden></section>
+    <div class="materials-content" id="materialsContent" aria-live="polite"></div>
+  </main>
+  <footer class="materials-bar" id="materialsBar" hidden></footer>
+  <div class="material-sheet-overlay" id="qrSheet" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="components/app-common.js"></script>
+  <script src="components/top-capsule.js"></script>
+  <script src="components/city-steward-role.js"></script>
+  <script src="components/maintenance-data.js"></script>
+  <script src="components/maintenance-location-data.js"></script>
+  <script src="components/maintenance.js"></script>
+  <script src="components/vendor/qrcode.js"></script>
+  <script src="components/maintenance-materials.js"></script>
+</body>
+</html>

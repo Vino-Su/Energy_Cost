@@ -1,0 +1,50 @@
+/* 扫码核验页：深蓝取景区 + 白色结果区，遵循 375px APP 规范。 */
+body[data-page="scan"]{background:#0f2748}
+body[data-page="scan"] #capsule{max-width:375px}
+.scan-page{padding-top:56px;min-height:100vh;background:#0f2748}
+.scan-stage{min-height:46vh;padding:28px 20px 20px;background:linear-gradient(160deg,#0f2748 0%,#123a6b 62%,#1677ff 150%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.scan-viewport{width:100%;display:flex;flex-direction:column;align-items:center}
+.scan-frame{position:relative;width:232px;height:232px;border:1px solid rgba(255,255,255,.42);border-radius:16px;background:rgba(255,255,255,.05);overflow:hidden}
+.scan-corner{position:absolute;width:30px;height:30px;border:3px solid #ffffff;border-radius:2px}
+.scan-corner.tl{left:10px;top:10px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+.scan-corner.tr{right:10px;top:10px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.scan-corner.bl{left:10px;bottom:10px;border-right:0;border-top:0;border-radius:0 0 0 8px}
+.scan-corner.br{right:10px;bottom:10px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.scan-line{position:absolute;left:18px;right:18px;top:22%;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(22,119,255,0) 0%,#69b1ff 18%,#ffffff 50%,#69b1ff 82%,rgba(22,119,255,0) 100%);box-shadow:0 0 12px rgba(105,177,255,.9);animation:scan-line 2.4s ease-in-out infinite}
+@keyframes scan-line{0%,100%{top:18%;opacity:.45}50%{top:80%;opacity:1}}
+.scan-guide{margin-top:20px;font-size:16px;line-height:24px;font-weight:500;color:#fff}
+.scan-sub{margin-top:4px;font-size:12px;line-height:18px;color:#ffffffb3}
+.scan-status{width:100%;max-width:335px;margin-top:16px}
+.scan-progress{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-size:13px;line-height:20px}
+.scan-progress i{width:16px;height:16px;border:2px solid #ffffff59;border-top-color:#fff;border-radius:50%;animation:scan-spin .8s linear infinite}
+@keyframes scan-spin{to{transform:rotate(360deg)}}
+.scan-error{padding:12px 14px;border:1px solid #ff7875;border-radius:10px;background:rgba(255,77,79,.16);color:#fff}
+.scan-error strong{display:block;font-size:14px;line-height:21px;font-weight:600}
+.scan-error p{margin-top:5px;font-size:12px;line-height:19px;color:#ffffffd9;overflow-wrap:anywhere}
+.scan-error-actions{display:flex;gap:8px;margin-top:12px}
+.scan-error-actions button{flex:1;min-height:40px;border-radius:8px;font-size:13px}
+.scan-error-actions .retry{border:1px solid #fff;background:#fff;color:#cf1322;font-weight:500}
+.scan-error-actions .cancel{border:1px solid #ffffff66;background:transparent;color:#fff}
+.scan-panel{min-height:45vh;padding:18px 16px calc(24px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;background:#fff}
+.scan-panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.scan-panel-head strong{font-size:16px;line-height:24px;font-weight:600;color:#1f2329}
+.scan-panel-head span{font-size:12px;line-height:18px;color:#86909c}
+.scan-panel-tip{margin-top:4px;font-size:12px;line-height:19px;color:#86909c}
+.scan-options{margin-top:12px;border:1px solid #e5e6eb;border-radius:12px;overflow:hidden;background:#fff}
+.scan-option{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:10px 12px;border:0;border-bottom:1px solid #f0f1f2;background:#fff;text-align:left;color:#1f2329}
+.scan-option:last-child{border-bottom:0}
+.scan-option:active{background:#f7f8fa}
+.scan-option-icon{flex:none;width:36px;height:36px;border-radius:10px;background:#e6f4ff;color:#1677ff;display:grid;place-items:center}
+.scan-option-icon svg{width:20px;height:20px}
+.scan-option-main{flex:1;min-width:0}
+.scan-option-main strong{display:block;font-size:14px;line-height:21px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scan-option-main small{display:block;margin-top:1px;font-size:11px;line-height:17px;color:#86909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scan-option-tag{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:#f2f3f5;color:#4e5969;font-size:11px;white-space:nowrap}
+.scan-option-tag.warn{background:#fff7e6;color:#d46b08}
+.scan-option-tag.danger{background:#fff2f0;color:#cf1322}
+.scan-option.other .scan-option-icon{background:#f2f3f5;color:#4e5969}
+.scan-option.invalid .scan-option-icon{background:#fff2f0;color:#cf1322}
+.scan-camera-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.scan-camera-button{width:100%;min-height:44px;margin-top:12px;border:1px solid #1677ff;border-radius:8px;background:#fff;color:#1677ff;font-size:15px;font-weight:500}
+.scan-camera-button:active{background:#e6f4ff}
+.scan-empty{margin-top:12px;padding:24px 12px;border-radius:12px;background:#f7f8fa;text-align:center;color:#86909c;font-size:13px;line-height:20px}
