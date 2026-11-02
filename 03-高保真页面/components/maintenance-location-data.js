@@ -22,7 +22,9 @@
     'CW-SZ-03516': { plate: '粤B·H3516', projectId: 'sz-ns', lat: null, lng: null, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) },
     'CW-SZ-08026': { plate: '粤B·J8026', projectId: 'sz-ns', lat: 22.53820, lng: 113.94920, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-1) },
     'CW-GZ-99999': { plate: '粤A·X0001', projectId: 'gz-tianhe', lat: 23.13000, lng: 113.32000, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-5) },
-    '11532': { plate: '沪AAB124', projectId: 'sz-ns', lat: 22.53300, lng: 113.94460, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) }
+    '11532': { plate: '沪AAB124', projectId: 'sz-ns', lat: 22.53300, lng: 113.94460, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
+    '11533': { plate: '沪AAB125', projectId: 'sz-ns', lat: 22.53350, lng: 113.94520, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
+    '11534': { plate: '沪AAB126', projectId: 'sz-ns', lat: 22.53370, lng: 113.94570, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) }
   };
   var user = mode === 'none' ? null : mode === 'far' ? USER_FAR : USER_NEAR;
   function validCoord(item) {

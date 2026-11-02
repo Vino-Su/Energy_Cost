@@ -8,17 +8,23 @@ body[data-page="today"] #capsule{max-width:375px}
 .hero-date{flex:none;white-space:nowrap}
 .hero-project{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero-update{flex:none;font-size:11px;color:#ffffffa8;white-space:nowrap;font-variant-numeric:tabular-nums}
-.hero-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:10px}
-.metric{position:relative;text-align:center;min-width:0}
-.metric+.metric:before{content:'';position:absolute;left:0;top:5px;bottom:5px;width:1px;background:#ffffff38}
-.metric strong{display:block;font-size:18px;line-height:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.metric span{display:block;margin-top:2px;font-size:11px;line-height:16px;color:#ffffffbf;white-space:nowrap}
-.metric.alert strong{color:#ffd666}
-.metric-action{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;appearance:none;-webkit-tap-highlight-color:transparent;transition:background .15s ease,box-shadow .15s ease}
-.metric-action span::after{content:'▾';display:inline-block;margin-left:2px;font-size:9px;line-height:1;vertical-align:1px;opacity:.7}
-.metric-action:active{background:#ffffff1f}
-.metric-action.active{background:#ffffff26;box-shadow:inset 0 0 0 1px #ffffff59}
-.metric-action:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.hero-progress{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.progress-item{display:flex;align-items:baseline;justify-content:center;gap:8px;min-width:0;padding:0 4px}
+.progress-item+.progress-item{border-left:1px solid #ffffff38}
+.progress-label{font-size:12px;line-height:18px;color:#ffffffbf;white-space:nowrap}
+.progress-item strong{display:flex;align-items:baseline;gap:2px;font-size:20px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.progress-item strong b{font-weight:600}
+.progress-item strong em{font-size:12px;line-height:18px;font-style:normal;font-weight:400;color:#ffffffbf}
+.hero-statuses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px}
+.hero-status{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:2px 4px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;appearance:none;-webkit-tap-highlight-color:transparent;transition:background .15s ease,box-shadow .15s ease}
+.hero-status+.hero-status:before{content:'';position:absolute;left:0;top:5px;bottom:5px;width:1px;background:#ffffff38}
+.hero-status strong{display:block;font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.hero-status small{margin-left:2px;font-size:10px;font-weight:400;color:#ffffffbf}
+.hero-status span{display:block;margin-top:1px;font-size:11px;line-height:16px;color:#ffffffbf;white-space:nowrap}
+.hero-status.alert strong{color:#ffd666}
+.hero-status:active{background:#ffffff1f}
+.hero-status.active{background:#ffffff26;box-shadow:inset 0 0 0 1px #ffffff59}
+.hero-status:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .today-actions{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:8px;max-width:375px;margin:0 auto;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #f0f1f2;background:#fff}
 .today-actions[hidden]{display:none}
 .today-scan{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid #1677ff;border-radius:10px;background:#1677ff;color:#fff;text-align:left}
@@ -96,6 +102,8 @@ body[data-page="today"] #capsule{max-width:375px}
 .task-top{display:flex;align-items:flex-start;gap:8px}
 .task-title{flex:1;min-width:0;font-size:14px;line-height:21px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-top .tag{flex:none;margin-top:1px}
+.task-mode-line{display:flex;align-items:center;gap:5px;margin-top:4px;color:#1677ff;font-size:11px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-mode-dot{width:5px;height:5px;border-radius:50%;background:#1677ff;flex:none}
 .task-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}
 .task-meta-inline{min-width:0;font-size:12px;line-height:18px;color:#86909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-meta-inline.late{color:#cf1322}
