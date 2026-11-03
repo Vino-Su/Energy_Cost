@@ -24,7 +24,13 @@
     'CW-GZ-99999': { plate: '粤A·X0001', projectId: 'gz-tianhe', lat: 23.13000, lng: 113.32000, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-5) },
     '11532': { plate: '沪AAB124', projectId: 'sz-ns', lat: 22.53300, lng: 113.94460, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
     '11533': { plate: '沪AAB125', projectId: 'sz-ns', lat: 22.53350, lng: 113.94520, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
-    '11534': { plate: '沪AAB126', projectId: 'sz-ns', lat: 22.53370, lng: 113.94570, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) }
+    '11534': { plate: '沪AAB126', projectId: 'sz-ns', lat: 22.53370, lng: 113.94570, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) },
+    '11535': { plate: '沪AAB127', projectId: 'sz-ns', lat: 22.53400, lng: 113.94610, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
+    '11536': { plate: '沪AAB128', projectId: 'sz-ns', lat: 22.53600, lng: 113.94800, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-2) },
+    '11537': { plate: '沪AAB129', projectId: 'sz-ns', lat: 22.53380, lng: 113.94530, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-3) },
+    '11538': { plate: '沪AAB130', projectId: 'sz-ns', lat: 22.53390, lng: 113.94490, onlineStatus: 'online', operationStatus: 'working', lastLocatedAt: stamp(-1) },
+    '11539': { plate: '沪AAB131', projectId: 'sz-ns', lat: 22.54100, lng: 113.95500, onlineStatus: 'offline', operationStatus: 'unknown', lastLocatedAt: stamp(-90) },
+    '11540': { plate: '沪AAB132', projectId: 'sz-ns', lat: 22.54500, lng: 113.95800, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-5) }
   };
   var user = mode === 'none' ? null : mode === 'far' ? USER_FAR : USER_NEAR;
   function validCoord(item) {
