@@ -149,7 +149,7 @@ body[data-page="detail"] .action-bar{max-width:430px;padding:8px 16px calc(12px 
 .issue-timeline strong{font-size:14px;font-weight:500}.issue-timeline p,.issue-preserve{white-space:pre-wrap;overflow-wrap:anywhere}
 .issue-timeline small{font-size:12px;line-height:18px;color:#00000073}
 .detail-tabs button .issue-tab-count{background:#fffbe6;color:#ad6800}
-/* 阶段互斥：自检 / 人工分区 / 汇总 */
+/* 四分区卡片：车辆自检 / 控车检查 / 人工分区 / 汇总 */
 body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 .check-flow-step{border:0;background:transparent;text-align:left;padding:0;font:inherit;cursor:pointer}
 .check-flow-step.locked{opacity:.45;cursor:not-allowed}
@@ -317,4 +317,77 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .filter-clear{width:100%;min-height:36px;margin-top:10px;border:0;background:transparent;color:#4e5969;font-size:12px}
 /* 按系统只读视图 */
 .check-route.danger{color:#cf1322;background:#fff2f0}
+/* 分区折叠：车辆自检 / 控车检查 / 人工检查 / 检查汇总 */
+.check-mode-badge.control{color:#531dab;background:#f9f0ff}
+.check-section{margin:12px 16px 0;border:1px solid #e5e6eb;border-radius:12px;background:#fff;overflow:hidden;scroll-margin-top:calc(var(--tools-sticky-top,166px) + 70px)}
+.check-section-head{display:flex;align-items:center;gap:8px;width:100%;padding:12px;border:0;background:#fff;text-align:left;font:inherit;color:inherit}
+.check-section-head:active{background:#f7f8fa}
+.check-section.is-locked .check-section-head{background:#fafbfc}
+.check-section-index{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:#f0f2f5;color:#4e5969;font-size:11px;font-weight:600}
+.check-section.is-open .check-section-index{background:#e6f4ff;color:#1677ff}
+.check-section-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.check-section-title{font-size:14px;line-height:21px;font-weight:600;color:#1f2329}
+.check-section-copy small{font-size:11px;line-height:16px;color:#86909c;overflow-wrap:anywhere}
+.check-section-state{flex:none;padding:2px 7px;border-radius:999px;background:#f2f3f5;color:#86909c;font-size:11px;line-height:18px;white-space:nowrap}
+.check-section-state.pending{background:#f2f3f5;color:#86909c}
+.check-section-state.running{background:#e6f4ff;color:#1677ff}
+.check-section-state.done{background:#f6ffed;color:#389e0d}
+.check-section-state.danger{background:#fff2f0;color:#cf1322}
+.check-section-state.locked{background:#f7f8fa;color:#86909c}
+.check-section-arrow{flex:none;color:#86909c;font-size:14px;line-height:1;transition:transform .2s}
+.check-section-arrow.open{transform:rotate(180deg)}
+.check-section-body{padding:0 12px 12px}
+.check-section-body[hidden]{display:none}
+.check-section-body .zone-steps{position:static;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.check-section-body .zone-pager{margin:10px 0 0}
+.check-section-body .check-list{padding:10px 0 0}
+.check-section-body .summary-card,.check-section-body .summary-section{margin:12px 0 0}
+.section-actions{display:flex;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #f2f3f5}
+.section-actions.top{margin-top:0;margin-bottom:12px;padding-top:0;padding-bottom:12px;border-top:0;border-bottom:1px solid #f2f3f5}
+.section-actions .section-primary{flex:1;min-height:42px}
+.section-actions .secondary{flex:0 0 34%;min-height:42px}
+.section-done{display:inline-flex;align-items:center;gap:4px;color:#389e0d;font-size:12px}
+.section-done svg{width:16px;height:16px}
+.section-locked{padding:16px 12px;text-align:center;color:#86909c;font-size:12px;line-height:18px;background:#fafbfc;border-radius:8px}
+.section-locked svg{display:block;width:22px;height:22px;margin:0 auto 6px;color:#c9cdd4}
+.section-locked p{font-size:13px;color:#4e5969;margin:0 0 2px}
+.section-locked small{display:block;margin-top:4px}
+/* 控车检查分区 */
+.control-notice{margin-top:10px;padding:8px 10px;border-radius:6px;background:#f9f0ff;color:#531dab;font-size:12px;line-height:18px}
+.control-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;padding:8px 0;border:1px solid #f0f2f5;border-radius:8px;background:#fafbfc}
+.control-summary div{text-align:center}
+.control-summary b{display:block;font-size:15px;line-height:20px;color:#1f2329;font-weight:600}
+.control-summary b.ok{color:#389e0d}
+.control-summary b.danger{color:#cf1322}
+.control-summary span{font-size:10px;color:#86909c}
+.control-progress{height:4px;margin-top:8px;border-radius:4px;background:#eef2f7;overflow:hidden}
+.control-progress i{display:block;height:100%;border-radius:4px;background:#722ed1;transition:width .2s}
+.control-filter{display:flex;gap:4px;margin-top:10px;overflow-x:auto}
+.control-filter button{flex:none;min-height:30px;padding:0 10px;border:1px solid transparent;border-radius:15px;background:#f5f5f5;color:#4e5969;font-size:12px}
+.control-filter button.active{background:#f9f0ff;color:#531dab;font-weight:500}
+.control-list{margin-top:10px;border:1px solid #eef2f7;border-radius:8px;overflow:hidden}
+.control-row{display:flex;align-items:center;gap:8px;padding:0 10px}
+.control-row+.control-row{border-top:1px solid #f2f3f5}
+.control-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:8px 0;border:0;background:transparent;text-align:left;font:inherit;color:inherit}
+.control-row-main:active{background:#f7f8fa}
+.control-row-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.control-row-part{color:#86909c;font-size:10px;line-height:15px}
+.control-row-copy b{font-size:13px;line-height:18px;font-weight:600;color:#1f2329;overflow-wrap:anywhere}
+.control-row-standard{margin:0;color:#86909c;font-size:11px;line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.control-row-status{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.control-row-status small{font-size:10px;color:#389e0d}
+.control-row-status small.danger{color:#cf1322}
+.control-row-action{flex:none;min-height:32px;padding:0 10px;border:1px solid #d3adf7;border-radius:16px;background:#fff;color:#531dab;font-size:12px}
+.control-empty{padding:18px 12px;text-align:center;color:#86909c;font-size:12px}
+.control-batch{margin-top:10px}
+.control-sheet-notice{background:#f9f0ff;color:#531dab}
+/* 四段步骤条：车辆自检 / 控车检查 / 人工检查 / 检查汇总 */
+.check-flow-four{gap:3px;padding:8px 8px}
+.check-flow-four .check-flow-step{flex:1 1 0;min-width:0;gap:4px}
+.check-flow-four .check-flow-index{width:18px;height:18px;font-size:9px}
+.check-flow-four .check-flow-copy{overflow:hidden}
+.check-flow-four .check-flow-copy b{font-size:11px;line-height:16px;white-space:nowrap}
+.check-flow-four .check-flow-copy small{font-size:9px;line-height:13px}
+.check-section-head.static{cursor:default}
+.check-section-head.static:active{background:#fff}
 @media(prefers-reduced-motion:reduce){.zone-pager.pager-enter-next,.zone-pager.pager-enter-prev,.self-badge.checking{animation:none}}

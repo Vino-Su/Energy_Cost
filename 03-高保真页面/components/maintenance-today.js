@@ -122,23 +122,24 @@
   }
   function taskModeSummary(task) {
     var detail = api.get ? api.get(task.id) : task;
-    var counts = { self: 0, hybrid: 0, manual: 0 };
+    var counts = { self: 0, control: 0, manual: 0 };
     (detail && detail.systems || []).forEach(function (system) {
       (system.items || []).forEach(function (item) {
         if (item.checkMode && counts[item.checkMode] != null) counts[item.checkMode]++;
       });
     });
-    if (!counts.self && !counts.hybrid && !counts.manual) return '';
+    if (!counts.self && !counts.control && !counts.manual) return '';
     var parts = [];
     if (counts.self) parts.push('车辆自检 ' + counts.self);
-    if (counts.hybrid) parts.push('自检+人工复核 ' + counts.hybrid);
+    if (counts.control) parts.push('控车检查 ' + counts.control);
     if (counts.manual) parts.push('人工检查 ' + counts.manual);
     return '<div class="task-mode-line"><span class="task-mode-dot"></span><span>检查流程：' + parts.join(' · ') + '</span></div>';
   }
   function taskRow(t) {
     var kind = taskKind(t);
-    var action = kind === 'running' ? '继续' : kind === 'done' ? '查看' : '开始';
-    var actionClass = kind === 'running' ? 'continue' : kind === 'done' ? 'view' : '';
+    var inProgress = kind === 'running' || (kind === 'overdue' && t.ownerId && api.actor && t.ownerId === api.actor.id);
+    var action = kind === 'done' ? '查看' : inProgress ? '继续' : '开始';
+    var actionClass = kind === 'done' ? 'view' : inProgress ? 'continue' : '';
     var issues = api.issueCounts(t);
     var meta = [];
     if (t.type) meta.push(esc(t.type));
