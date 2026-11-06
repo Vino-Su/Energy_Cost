@@ -23,7 +23,7 @@
     wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L3 18l3 3 6.5-6.5a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-2.4z"/></svg>',
     box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>'
   };
-  var state = { filter: 'all', doneOpen: false, lastUpdate: '', expanded: {}, toolLists: {}, toolLabels: {}, materialKeys: [] };
+  var state = { filter: 'all', doneOpen: false, lastUpdate: '', expanded: {}, materialKeys: [] };
   var role = api ? api.role : CityStewardRole.getCurrentRole().id;
 
   function esc(v) { return api ? api.esc(v) : String(v == null ? '' : v); }
@@ -167,29 +167,21 @@
     var tools = toolsFor(tasks);
     var items = materialsFor(tasks);
     if (!tools.length && !items.length) return '';
-    state.toolLists[vehicle.key] = { tools: tools, materials: items, url: vehicleMaterialsUrl(vehicle) };
-    state.toolLabels[vehicle.key] = vehicle.plate || vehicle.network || '车辆';
-    function preview(names) { return esc(names.slice(0, 3).join('、') + (names.length > 3 ? '…' : '')); }
-    return '<button type="button" class="vehicle-preparation" data-vehicle-preparation="' + esc(vehicle.key) + '" aria-haspopup="dialog" aria-label="查看' + esc(state.toolLabels[vehicle.key]) + '作业准备清单">' +
-      '<span class="vehicle-prep-head"><b>作业准备</b><span>查看清单 ›</span></span>' +
-      (tools.length ? '<span class="vehicle-prep-line">' + ICON.wrench + '<span class="vehicle-prep-label">工具</span><span class="vehicle-prep-preview">' + preview(tools) + '</span></span>' : '') +
-      (items.length ? window.MaintenanceMaterials.groupByCategory(items).map(function (group) {
-        return '<span class="vehicle-prep-line" data-prep-preview="' + group.key + '">' + ICON.box + '<span class="vehicle-prep-label">' + group.title + '</span><span class="vehicle-prep-preview">' + preview(materialNames(group.items)) + '</span></span>';
-      }).join('') : '<span class="vehicle-prep-empty">无需领用物料</span>') +
-      '</button>';
+    var counts = [
+      { key: 'tools', title: '工具', count: tools.length },
+      { key: 'replacement', title: '零部件', count: items.filter(function (item) { return item.category !== 'consumable'; }).length },
+      { key: 'consumable', title: '耗材', count: items.filter(function (item) { return item.category === 'consumable'; }).length }
+    ];
+    var label = counts.map(function (group) { return group.title + ' ' + group.count + ' 项'; }).join('，');
+    return '<a class="vehicle-preparation" data-vehicle-preparation="' + esc(vehicle.key) + '" href="' + esc(vehicleMaterialsUrl(vehicle)) + '" aria-label="查看' + esc(vehicle.plate || vehicle.network || '车辆') + '作业准备清单，' + label + '">' +
+      '<span class="vehicle-prep-counts">' + counts.map(function (group) {
+        return '<span class="vehicle-prep-count' + (group.count ? '' : ' empty') + '" data-prep-category="' + group.key + '"><span>' + group.title + '</span><b>' + group.count + '</b><small>项</small></span>';
+      }).join('') + '</span><span class="vehicle-prep-link">查看清单 ›</span></a>';
   }
   function materialsFor(tasks) {
     var materials = window.MaintenanceMaterials;
     if (!materials || typeof materials.aggregateTasks !== 'function') return [];
     try { return materials.aggregateTasks(tasks); } catch (e) { return []; }
-  }
-  function materialNames(items) {
-    var seen = {}, list = [];
-    items.forEach(function (item) {
-      var name = String(item.name == null ? '' : item.name).trim();
-      if (name && !seen[name]) { seen[name] = true; list.push(name); }
-    });
-    return list;
   }
   function vehicleMaterialsUrl(vehicle) {
     var label = vehicle.plate || vehicle.network || '车辆';
@@ -346,8 +338,6 @@
     if (!api || !api.all) return;
     var data;
     try { data = build(); } catch (e) { toast(e.message); return; }
-    state.toolLists = {};
-    state.toolLabels = {};
     renderHero(data);
     renderMaterials(data);
     syncQuick(data.vehicles.length > 0);
@@ -365,33 +355,21 @@
     var activeRect = active.getBoundingClientRect();
     filters.scrollLeft += activeRect.left - rowRect.left - (filters.clientWidth - activeRect.width) / 2;
   }
-  function openToolSheet(key) {
-    var prep = state.toolLists[key];
-    if (!prep) return;
-    var list = prep.tools;
-    var sheet = document.getElementById('toolSheet');
-    document.getElementById('toolSheetTitle').textContent = '作业准备';
-    document.getElementById('toolSheetBody').innerHTML = '<p class="prep-sheet-vehicle">' + esc(state.toolLabels[key] || '车辆') + ' · 今日未完成任务</p><h3 class="prep-sheet-heading">工具<span>检查前备齐</span></h3>' + (list.length ? '<div class="tool-sheet-list">' + list.map(function (name) {
-      return '<div class="tool-sheet-item">' + ICON.wrench + '<span>' + esc(name) + '</span></div>';
-    }).join('') + '</div>' : '<p class="tool-sheet-note">暂无所需工具</p>') +
-      (prep.materials.length ? window.MaintenanceMaterials.groupByCategory(prep.materials).map(function (group) {
-        return '<section data-prep-category="' + group.key + '"><h3 class="prep-sheet-heading">' + group.title + '<span>' + group.items.length + ' 项</span></h3><div class="prep-sheet-materials">' + group.items.map(function (item) {
-          return '<div class="prep-sheet-material"><div><b>' + esc(item.name || '未命名物料') + '</b><strong>' + (item.qty > 0 ? '×' + esc(item.qty) + ' ' + esc(item.unit || '单位待确认') : '用量待确认') + '</strong></div><p>件号 ' + esc(item.partNumber || '待确认') + ' · 版本 ' + esc(item.version || '待确认') + '</p>' + (item.incomplete ? '<p class="prep-sheet-warning">物料信息待确认，暂不能生成领料二维码</p>' : '') + '</div>';
-        }).join('') + '</div></section>';
-      }).join('') + '<a class="prep-sheet-link" href="' + esc(prep.url) + '">查看完整清单与领料二维码</a>' : '<h3 class="prep-sheet-heading">领用物料</h3><p class="tool-sheet-note">当前车辆无需领用物料</p>');
-    state.prepTrigger = key;
-    sheet.classList.add('show');
-    sheet.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('modal-open');
-    document.getElementById('toolSheetClose').focus();
+  function saveReturnState() {
+    try { sessionStorage.setItem('kuwash-today-return-' + project.id + '-' + role, JSON.stringify({ filter: state.filter, expanded: state.expanded, doneOpen: state.doneOpen, scrollY: window.scrollY })); } catch (e) {}
   }
-  function closeToolSheet() {
-    var sheet = document.getElementById('toolSheet');
-    sheet.classList.remove('show');
-    sheet.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('modal-open');
-    var trigger = document.querySelector('[data-vehicle-preparation="' + CSS.escape(state.prepTrigger || '') + '"]');
-    if (trigger) trigger.focus({ preventScroll: true });
+  function restoreReturnState() {
+    if (new URLSearchParams(location.search).get('restore') !== '1') return;
+    try {
+      var key = 'kuwash-today-return-' + project.id + '-' + role;
+      var saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+      sessionStorage.removeItem(key);
+      if (!saved || saved.filter !== state.filter) return;
+      state.expanded = saved.expanded || {};
+      state.doneOpen = !!saved.doneOpen;
+      render();
+      requestAnimationFrame(function () { window.scrollTo(0, saved.scrollY || 0); });
+    } catch (e) {}
   }
   function toast(msg) {
     var el = document.getElementById('toast');
@@ -404,6 +382,7 @@
     document.getElementById('todayScan').addEventListener('click', function () { location.href = api.scanUrl('vehicle'); });
     document.getElementById('todayMaterials').addEventListener('click', function (e) {
       if (!e.target.closest('[data-today-materials]')) return;
+      saveReturnState();
       var url = 'maintenance-materials.html?scope=today&role=' + encodeURIComponent(role) + '&return=' + encodeURIComponent(backUrlWithFilter());
       if (state.filter !== 'all') {
         url += '&vehicles=' + encodeURIComponent(state.materialKeys.join(',')) + '&scopeLabel=' + encodeURIComponent(FILTER_LABELS[state.filter]);
@@ -431,20 +410,12 @@
     });
     document.getElementById('todayContent').addEventListener('click', function (e) {
       if (e.target.closest('[data-scan-vehicle]')) { location.href = api.scanUrl('vehicle'); return; }
-      var toolButton = e.target.closest('[data-vehicle-preparation]');
-      if (toolButton) { openToolSheet(toolButton.dataset.vehiclePreparation); return; }
+      if (e.target.closest('[data-vehicle-preparation]')) { saveReturnState(); return; }
       var button = e.target.closest('[data-expand-tasks]');
       if (!button) return;
       var key = button.dataset.expandTasks;
       state.expanded[key] = !state.expanded[key];
       render();
-    });
-    document.getElementById('toolSheetClose').addEventListener('click', closeToolSheet);
-    document.getElementById('toolSheet').addEventListener('click', function (e) {
-      if (e.target === this) closeToolSheet();
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && document.getElementById('toolSheet').classList.contains('show')) closeToolSheet();
     });
     window.addEventListener('storage', function (e) { if (e.key === api.key) render(); });
     window.addEventListener('pageshow', render);
@@ -468,5 +439,6 @@
     initFilterFromUrl();
     bind();
     render();
+    restoreReturnState();
   });
 })();

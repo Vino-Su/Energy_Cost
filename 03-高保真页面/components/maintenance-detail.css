@@ -1,5 +1,15 @@
 /* 三 Tab 详情：检查记录、异常处置、任务背景分别承载。 */
 html{max-width:430px}
+/* 作业记录：按维护动作逐步展示必要输入。 */
+.work-context{display:flex;flex-direction:column;gap:5px;padding:12px;background:#f5f9ff;border-radius:8px}
+.work-context>span{font-size:12px;color:#1677ff}.work-context>b{font-size:15px;line-height:22px}.work-context>small{font-size:12px;color:#00000073;line-height:18px;overflow-wrap:anywhere}
+#workPhotoField[hidden],#workRecoveryRow[hidden]{display:none}
+#workPhotoField{margin-top:14px}#workMediaGrid{margin-top:8px}
+#workPhotoAdd{margin-top:8px}
+.work-recovery{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:14px;padding:0 12px;border:1px solid #e5e6eb;border-radius:8px;background:#f7f8fa;color:#1f2329;font-size:14px;cursor:pointer}
+.work-recovery input{flex:none;width:18px;height:18px;margin:0;accent-color:#1677ff}
+.work-record-summary{margin-top:12px;padding:12px;border:1px solid #e8e8e8;border-radius:8px;background:#fafafa}
+.work-record-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.work-record-heading>b{font-size:13px}.work-record-summary>p{font-size:13px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px}.work-record-summary>small{display:block;margin-top:8px;font-size:11px;color:#00000073}.work-record-summary .issue-media-list{margin-top:8px}
 #capsule,.action-bar,.sheet{max-width:430px}
 body[data-page="detail"] .detail-page{padding:56px 0 calc(114px + env(safe-area-inset-bottom));background:#f5f5f5;min-height:100vh}
 .detail-chrome{position:sticky;top:56px;z-index:25;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.04)}
@@ -38,14 +48,17 @@ body[data-page="detail"] .vehicle-identity .tag{line-height:20px;padding:0 7px;f
 .check-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.check-mode-badge,.check-route,.check-critical{padding:2px 6px;border-radius:4px;font-size:10px;line-height:16px}.check-mode-badge.self{color:#1677ff;background:#e6f4ff}.check-mode-badge.hybrid{color:#ad6800;background:#fffbe6}.check-mode-badge.manual{color:#4e5969;background:#f2f3f5}.check-route{color:#4e5969;background:#f7f8fa}.check-critical{color:#cf1322;background:#fff2f0}
 .check-flow{position:sticky;top:var(--tools-sticky-top,166px);z-index:21;display:flex;align-items:center;gap:8px;margin:12px 16px 0;padding:10px 12px;border:1px solid #e5e6eb;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.04)}
 .check-flow-step{display:flex;align-items:center;gap:7px;flex:1;min-width:0}
+.check-flow-step.active{padding:4px 5px;border-radius:8px;background:#e6f4ff;box-shadow:inset 0 0 0 1px #91caff}
 .check-flow-index{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;background:#f0f2f5;color:#86909c;font-size:11px;font-weight:600}
 .check-flow-step.active .check-flow-index{background:#1677ff;color:#fff}
 .check-flow-step.done .check-flow-index{background:#52c41a;color:#fff}
+.check-flow-step.active.done .check-flow-index{background:#1677ff;color:#fff}
 .check-flow-copy{display:flex;flex-direction:column;min-width:0}
 .check-flow-copy b{font-size:12px;line-height:18px;color:#1f2329}
 .check-flow-copy small{font-size:10px;line-height:15px;color:#86909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .check-flow-step.active .check-flow-copy b{color:#1677ff}
 .check-flow-step.done .check-flow-copy b{color:#389e0d}
+.check-flow-step.active.done .check-flow-copy b{color:#1677ff}
 .check-flow-arrow{flex:none;color:#c9cdd4;font-size:12px}
 .check-flow+.self-card{margin-top:8px}
 .self-card{margin:12px 16px 0}
@@ -100,7 +113,10 @@ body[data-page="detail"] .vehicle-identity .tag{line-height:20px;padding:0 7px;f
 .check-list{padding:12px 12px 4px}
 .item-status{flex:none;margin-top:1px;padding:2px 6px;border-radius:4px;background:#f5f5f5;color:#00000073;font-size:12px;line-height:18px}
 .item-status.normal{background:#f6ffed;color:#389e0d}
+.item-status.completed{background:#f6ffed;color:#389e0d}
 .item-status.abnormal{background:#fff2f0;color:#cf1322}
+.item-status.checking{background:#e6f4ff;color:#1677ff;animation:self-pulse .9s ease-in-out infinite alternate}
+.check-route.warn{color:#ad6800;background:#fffbe6}
 body[data-page="detail"] .info-panel{background:#f5f5f5}
 body[data-page="detail"] .info-panel .detail-section{border-bottom:8px solid #f5f5f5}
 body[data-page="detail"] .info-panel .detail-section:last-child{border-bottom:0}
@@ -119,12 +135,21 @@ body[data-page="detail"] .action-bar{max-width:430px;padding:8px 16px calc(12px 
 .issue-list{display:grid;gap:12px;padding:0 12px}
 .issue-card{min-width:0;padding:16px;border:1px solid #e8e8e8;border-radius:12px;background:#fff;scroll-margin-top:190px}
 .issue-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#00000073;font-size:12px;line-height:18px}
+.issue-item-head{display:flex;flex-direction:column;gap:2px;min-width:0}
 .issue-status{flex:none;padding:2px 8px;border-radius:4px;font-size:12px}
 .issue-status.pending{color:#ad6800;background:#fffbe6}
 .issue-status.reported{color:#1677ff;background:#e6f4ff}
 .issue-status.resolved{color:#389e0d;background:#f6ffed}
-.issue-card h3{margin-top:8px;font-size:14px;font-weight:600;line-height:22px;white-space:pre-line;overflow-wrap:anywhere}
-.issue-standard{margin-top:8px;color:#00000073;font-size:12px;line-height:18px;white-space:pre-line;overflow-wrap:anywhere}
+.issue-status.handled{color:#531dab;background:#f9f0ff}
+.recheck-block{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:12px;border:1px solid #e8e8e8;border-radius:8px;background:#fff}
+.recheck-latest{display:flex;flex-direction:column;gap:2px;flex:1 1 100%;min-width:0;padding:8px 10px;border-radius:6px;font-size:12px;line-height:18px}
+.recheck-latest b{font-size:13px;line-height:20px}
+.recheck-latest small{color:#00000073;overflow-wrap:anywhere}
+.recheck-latest.pass{color:#389e0d;background:#f6ffed}
+.recheck-latest.fail{color:#cf1322;background:#fff1f0}
+.recheck-latest.warn{color:#ad6800;background:#fffbe6}
+.recheck-action{margin-left:auto}
+.item-handling{display:inline-block;align-self:flex-start;width:fit-content;max-width:100%;margin-top:4px;line-height:18px;font-weight:400}
 .issue-description{margin-top:12px;color:#000000d9;font-size:14px;line-height:22px;white-space:pre-wrap;overflow-wrap:anywhere}
 .issue-media-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .issue-media{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:4px 8px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;color:#1677ff;font-size:12px}
@@ -155,22 +180,7 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .check-flow-step.locked{opacity:.45;cursor:not-allowed}
 .check-flow-step:focus-visible,.zone-step-seg:focus-visible{outline:2px solid #1677ff;outline-offset:2px;border-radius:8px}
 /* 自检卡片：逐项回显 */
-.self-check-list{list-style:none;margin:10px 0 0;padding:0;border:1px solid #eef2f7;border-radius:8px;background:#fff;overflow:hidden}
-.self-row+.self-row{border-top:1px solid #f2f3f5}
-.self-row-main{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:8px 10px;border:0;background:transparent;text-align:left;font:inherit;color:inherit}
-.self-row-main:active{background:#f7f8fa}
-.self-row-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.self-row-part{color:#86909c;font-size:10px;line-height:15px}
-.self-row-copy b{font-size:13px;line-height:18px;font-weight:600;color:#1f2329;overflow-wrap:anywhere}
-.self-row-tag{align-self:flex-start;margin-top:2px;padding:0 5px;border-radius:3px;background:#fffbe6;color:#ad6800;font-size:10px;line-height:16px}
-.self-row-status{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.self-row-status small{color:#86909c;font-size:10px;line-height:14px}
-.self-badge{padding:1px 7px;border-radius:999px;font-size:11px;line-height:17px;background:#f0f2f5;color:#86909c}
-.self-badge.passed,.self-badge.normal{background:#f6ffed;color:#389e0d}
-.self-badge.checking{background:#e6f4ff;color:#1677ff;animation:self-pulse .9s ease-in-out infinite alternate}
-.self-badge.confirm{background:#fffbe6;color:#ad6800}
-.self-badge.abnormal,.self-badge.unreturned{background:#fff2f0;color:#cf1322}
-.self-badge.unknown{background:#fffbe6;color:#ad6800}
+.self-check-list{list-style:none;margin:10px 0 0;padding:4px 12px 8px;border:1px solid #eef2f7;border-radius:8px;background:#fff;overflow:hidden}
 @keyframes self-pulse{from{opacity:.55}to{opacity:1}}
 .self-row-empty{padding:18px 12px;text-align:center;color:#86909c;font-size:12px}
 .self-filter,.zone-filter{display:flex;gap:4px;margin-top:0;overflow-x:auto}
@@ -218,20 +228,21 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .zone-pager-list{padding:4px 12px 8px}
 .pager-row{padding:2px 0}
 .pager-row+.pager-row{border-top:1px solid #f2f3f5}
-.pager-row-main{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 2px;border:0;background:transparent;text-align:left;font:inherit;color:inherit}
+.pager-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 2px;border:0;background:transparent;text-align:left;font:inherit;color:inherit}
 .pager-row-main:active{background:#f7f8fa}
+.pager-row-line{display:flex;align-items:center;gap:8px}
 .pager-row-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.pager-row-part{color:#86909c;font-size:10px;line-height:15px}
-.pager-row-copy>b{font-size:13px;line-height:18px;font-weight:600;color:#1f2329;overflow-wrap:anywhere}
-.pager-row-standard{margin:0;color:#86909c;font-size:11px;line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.pager-row-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.pager-row-note{color:#ad6800;font-size:10px}
-.pager-row-note.danger{color:#cf1322}
-.pager-row-media{font-size:10px;color:#389e0d}
-.pager-row-media.missing{color:#cf1322}
-.pager-row-status{flex:none;display:flex;align-items:center;gap:2px}
-.pager-row-status .item-status{margin-top:0}
-.pager-row-chevron{color:#c9cdd4;font-size:15px}
+.pager-row-part{color:#86909c;font-size:10px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pager-row-title{display:flex;align-items:center;gap:6px;min-width:0;line-height:18px}
+.pager-row-copy>b,.pager-row-title>b{min-width:0;font-size:13px;line-height:18px;font-weight:600;color:#1f2329;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pager-row-title .item-status{flex:none;margin-top:0;white-space:nowrap}
+.pager-row-title>.check-critical,.pager-row-title>.check-route{flex:none;white-space:nowrap}
+.pager-row-standard{margin:0;color:#86909c;font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pager-row-actions{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:4px;max-width:46%}
+.pager-row-action{flex:none;min-height:32px;padding:0 9px;border:1px solid #91caff;border-radius:16px;background:#f5f9ff;color:#1677ff;font-size:11px;white-space:nowrap}
+.pager-row-action.direct{border-color:#91caff;background:#f5f9ff;color:#1677ff}
+.pager-row-action[data-result="abnormal"]{border-color:#ffccc7;background:#fff2f0;color:#ff4d4f}
+.pager-row-title .item-handling{align-self:auto;margin-top:0;white-space:nowrap}
 .pager-empty{padding:28px 12px;text-align:center;color:#86909c;font-size:13px}
 .pager-empty svg{width:32px;height:32px;color:#bfbfbf}
 .pager-empty button{min-height:36px;margin-top:10px;padding:0 14px;border:1px solid #1677ff;border-radius:8px;background:#fff;color:#1677ff;font-size:13px}
@@ -239,18 +250,12 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .item-status.vehicle{background:#fffbe6;color:#ad6800}
 /* 汇总页 */
 .summary-card{margin:12px 16px 0;padding:14px;border:1px solid #e5e6eb;border-radius:12px;background:#fff}
-.summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.summary-eyebrow{display:block;color:#86909c;font-size:10px;letter-spacing:1.5px;font-weight:600}
-.summary-head h2{font-size:17px;line-height:25px;color:#1f2329}
-.summary-state{flex:none;padding:2px 8px;border-radius:999px;background:#e6f4ff;color:#1677ff;font-size:11px;line-height:18px}
-.summary-state.done{background:#f6ffed;color:#389e0d}
-.summary-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px;padding:10px 0;border:1px solid #f0f2f5;border-radius:8px;background:#fafbfc}
+.summary-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 0;border:1px solid #f0f2f5;border-radius:8px;background:#fafbfc}
 .summary-stats div{text-align:center}
 .summary-stats b{display:block;font-size:16px;line-height:22px;color:#1f2329;font-weight:600}
 .summary-stats b.ok{color:#389e0d}
 .summary-stats b.danger{color:#cf1322}
 .summary-stats span{font-size:10px;color:#86909c}
-.summary-selfline{margin-top:8px;color:#4e5969;font-size:11px;line-height:17px}
 .summary-alert{margin-top:8px;padding:8px 10px;border-radius:6px;background:#fffbe6;color:#ad6800;font-size:12px;line-height:18px}
 .summary-alert.danger{background:#fff2f0;color:#cf1322}
 .summary-section{margin:12px 16px 0;padding:12px;border:1px solid #e5e6eb;border-radius:12px;background:#fff}
@@ -294,7 +299,7 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 /* 情境底栏 */
 .bar-mini-save{flex:none;min-height:44px;padding:0 8px;border:0;background:transparent;color:#1677ff;font-size:12px}
 .bar-main-row{display:flex;gap:8px}
-.bar-main-row .bar-main{flex:1;min-height:44px}
+.bar-main-row .bar-main,.bar-main-row .section-primary{flex:1;min-width:0;min-height:44px;padding:0 10px}
 .bar-main-row .bar-back{flex:0 0 34%;min-height:44px}
 .bar-arrow{flex:none;width:44px;min-height:44px;border:1px solid #e5e6eb;border-radius:8px;background:#fff;color:#1677ff;font-size:20px;line-height:1}
 .bar-arrow:disabled{color:#c9cdd4;background:#f7f8fa}
@@ -303,12 +308,16 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .item-sheet-title{font-size:15px;line-height:23px;color:#1f2329;overflow-wrap:anywhere}
 .item-sheet .row-fact{margin-top:10px;margin-bottom:0}
 .item-sheet .notice{margin-top:10px}
-.sheet-result-actions{display:flex;gap:8px;margin-top:12px}
-.sheet-result-actions button{flex:1;min-height:44px;border:1px solid #e5e6eb;border-radius:8px;background:#fff;color:#4e5969;font-size:14px}
+.disposition-fact{padding:8px 10px;border-radius:7px;background:#fffbe6}
+.disposition-fact span{color:#ad6800}
+.disposition-fact p{color:#ad6800;font-weight:500}
+.sheet-result-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sheet-result-actions button{flex:1 1 30%;min-width:0;min-height:44px;border:1px solid #e5e6eb;border-radius:8px;background:#fff;color:#4e5969;font-size:13px;white-space:nowrap}
+.sheet-result-actions button.primary-action{border-color:#1677ff;background:#1677ff;color:#fff}
+.sheet-result-actions button.primary-action.direct{border-color:#1677ff;background:#1677ff}
 .sheet-result-actions button.selected{border-color:#1677ff;background:#e6f4ff;color:#1677ff}
 .sheet-result-actions button.danger.selected{border-color:#cf1322;background:#fff2f0;color:#cf1322}
 .item-sheet .abnormal-form,.item-sheet .unknown-form,.item-sheet .review-note{margin-top:12px;padding-top:12px;border-top:1px solid #f2f3f5}
-.sheet-go-zone{display:block;width:100%;min-height:40px;margin-top:12px;border:1px solid #91caff;border-radius:8px;background:#fff;color:#1677ff;font-size:13px}
 /* 筛选弹层 */
 .filter-search{display:flex;align-items:center;gap:6px;min-height:40px;margin-top:12px;padding:0 10px;border:1px solid #e8e8e8;border-radius:8px;color:#86909c}
 .filter-search svg{width:16px;height:16px;flex:none}
@@ -319,6 +328,20 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .check-route.danger{color:#cf1322;background:#fff2f0}
 /* 分区折叠：车辆自检 / 控车检查 / 人工检查 / 检查汇总 */
 .check-mode-badge.control{color:#531dab;background:#f9f0ff}
+.action-type-badge{padding:2px 6px;border-radius:4px;background:#f0f2f5;color:#4e5969;font-size:10px;line-height:16px}
+.action-type-badge.action-type-检查{background:#e6f4ff;color:#1677ff}
+.action-type-badge.action-type-清理,.action-type-badge.action-type-清洗{background:#f6ffed;color:#389e0d}
+.action-type-badge.action-type-加注{background:#e6f4ff;color:#1677ff}
+.action-type-badge.action-type-更换,.action-type-badge.action-type-标定{background:#fff7e6;color:#d46b08}
+.work-context em{font-size:11px;line-height:16px;color:#ad6800;font-style:normal}
+/* 更换检查项：在详情及作业弹窗优先出示当前零部件的领料凭证。 */
+.work-context-with-qr,.item-info-with-qr{display:flex;align-items:center;gap:12px}
+.work-context-with-qr .work-context,.item-info-copy{flex:1;min-width:0}
+.item-material-qr{display:flex;flex:none;flex-direction:column;align-items:center;gap:3px;width:92px}
+.item-material-qr img{display:block;width:92px;height:92px;image-rendering:pixelated;background:#fff}
+.item-material-qr small{font-size:10px;line-height:15px;color:#86909c;white-space:nowrap}
+.item-material-qr.is-error{width:92px;color:#ad6800;font-size:10px;line-height:15px;text-align:center;white-space:normal}
+@media(max-width:350px){.work-context-with-qr,.item-info-with-qr{gap:8px}.item-material-qr,.item-material-qr img{width:76px}.item-material-qr img{height:76px}}
 .check-section{margin:12px 16px 0;border:1px solid #e5e6eb;border-radius:12px;background:#fff;overflow:hidden;scroll-margin-top:calc(var(--tools-sticky-top,166px) + 70px)}
 .check-section-head{display:flex;align-items:center;gap:8px;width:100%;padding:12px;border:0;background:#fff;text-align:left;font:inherit;color:inherit}
 .check-section-head:active{background:#f7f8fa}
@@ -336,12 +359,13 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .check-section-state.locked{background:#f7f8fa;color:#86909c}
 .check-section-arrow{flex:none;color:#86909c;font-size:14px;line-height:1;transition:transform .2s}
 .check-section-arrow.open{transform:rotate(180deg)}
-.check-section-body{padding:0 12px 12px}
+.check-section-body{padding:12px}
 .check-section-body[hidden]{display:none}
 .check-section-body .zone-steps{position:static;margin:0;padding:0;border:0;border-radius:0;background:transparent}
 .check-section-body .zone-pager{margin:10px 0 0}
 .check-section-body .check-list{padding:10px 0 0}
 .check-section-body .summary-card,.check-section-body .summary-section{margin:12px 0 0}
+.check-section-body .summary-card:first-child{margin-top:0}
 .section-actions{display:flex;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #f2f3f5}
 .section-actions.top{margin-top:0;margin-bottom:12px;padding-top:0;padding-bottom:12px;border-top:0;border-bottom:1px solid #f2f3f5}
 .section-actions .section-primary{flex:1;min-height:42px}
@@ -353,34 +377,13 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .section-locked p{font-size:13px;color:#4e5969;margin:0 0 2px}
 .section-locked small{display:block;margin-top:4px}
 /* 控车检查分区 */
-.control-notice{margin-top:10px;padding:8px 10px;border-radius:6px;background:#f9f0ff;color:#531dab;font-size:12px;line-height:18px}
-.control-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;padding:8px 0;border:1px solid #f0f2f5;border-radius:8px;background:#fafbfc}
-.control-summary div{text-align:center}
-.control-summary b{display:block;font-size:15px;line-height:20px;color:#1f2329;font-weight:600}
-.control-summary b.ok{color:#389e0d}
-.control-summary b.danger{color:#cf1322}
-.control-summary span{font-size:10px;color:#86909c}
-.control-progress{height:4px;margin-top:8px;border-radius:4px;background:#eef2f7;overflow:hidden}
-.control-progress i{display:block;height:100%;border-radius:4px;background:#722ed1;transition:width .2s}
 .control-filter{display:flex;gap:4px;margin-top:10px;overflow-x:auto}
+.check-section-body .control-filter{margin-top:0}
 .control-filter button{flex:none;min-height:30px;padding:0 10px;border:1px solid transparent;border-radius:15px;background:#f5f5f5;color:#4e5969;font-size:12px}
 .control-filter button.active{background:#f9f0ff;color:#531dab;font-weight:500}
-.control-list{margin-top:10px;border:1px solid #eef2f7;border-radius:8px;overflow:hidden}
-.control-row{display:flex;align-items:center;gap:8px;padding:0 10px}
-.control-row+.control-row{border-top:1px solid #f2f3f5}
-.control-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:8px 0;border:0;background:transparent;text-align:left;font:inherit;color:inherit}
-.control-row-main:active{background:#f7f8fa}
-.control-row-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.control-row-part{color:#86909c;font-size:10px;line-height:15px}
-.control-row-copy b{font-size:13px;line-height:18px;font-weight:600;color:#1f2329;overflow-wrap:anywhere}
-.control-row-standard{margin:0;color:#86909c;font-size:11px;line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.control-row-status{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.control-row-status small{font-size:10px;color:#389e0d}
-.control-row-status small.danger{color:#cf1322}
-.control-row-action{flex:none;min-height:32px;padding:0 10px;border:1px solid #d3adf7;border-radius:16px;background:#fff;color:#531dab;font-size:12px}
+.control-list{margin-top:10px;padding:4px 12px 8px;border:1px solid #eef2f7;border-radius:8px;overflow:hidden}
 .control-empty{padding:18px 12px;text-align:center;color:#86909c;font-size:12px}
 .control-batch{margin-top:10px}
-.control-sheet-notice{background:#f9f0ff;color:#531dab}
 /* 四段步骤条：车辆自检 / 控车检查 / 人工检查 / 检查汇总 */
 .check-flow-four{gap:3px;padding:8px 8px}
 .check-flow-four .check-flow-step{flex:1 1 0;min-width:0;gap:4px}
@@ -390,4 +393,52 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .check-flow-four .check-flow-copy small{font-size:9px;line-height:13px}
 .check-section-head.static{cursor:default}
 .check-section-head.static:active{background:#fff}
-@media(prefers-reduced-motion:reduce){.zone-pager.pager-enter-next,.zone-pager.pager-enter-prev,.self-badge.checking{animation:none}}
+@media(prefers-reduced-motion:reduce){.zone-pager.pager-enter-next,.zone-pager.pager-enter-prev,.item-status.checking{animation:none}}
+/* 检查项详情统一弹层：固定头部、内容滚动、结果操作吸底 */
+.sheet.item-detail-sheet{display:flex;flex-direction:column;max-height:85vh;max-height:85dvh;padding:0;overflow:hidden}
+.item-detail-sheet .sheet-header{flex:none;margin:0;padding:16px 16px 12px;border-bottom:1px solid #f2f3f5;background:#fff}
+.item-detail-sheet .sheet-header h2{font-size:17px;line-height:24px}
+.item-detail-sheet .sheet-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.item-detail-sheet .sheet-footer{flex:none;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #e8e8e8;background:#fff}
+.item-detail-sheet .sheet-footer .sheet-result-actions{margin-top:0}
+.item-detail-sheet .sheet-footer .sheet-result-actions button{min-height:44px}
+.sheet-edit-result{display:block;margin:2px auto 0;min-height:30px;padding:0 10px;border:0;background:transparent;color:#86909c;font-size:12px;line-height:30px}
+.sheet-edit-result:active{color:#1677ff}
+.item-detail-identity{align-items:flex-start}
+.item-detail-identity .check-meta{margin-top:0;margin-bottom:6px}
+.item-detail-identity .item-detail-tags{margin-top:6px;margin-bottom:0}
+.item-detail-location{margin:0;color:#86909c;font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.item-detail-sub{margin-top:4px;color:#86909c;font-size:12px;line-height:18px;white-space:pre-line;overflow-wrap:anywhere}
+.item-detail-status{margin-top:12px;padding:12px;border-radius:8px;background:#f7f8fa}
+.item-detail-status-main{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.item-detail-status-main>b{color:#4e5969;font-size:13px;line-height:20px;font-weight:500}
+.item-detail-status-main .item-status{margin-top:0}
+.item-detail-status-source{margin:0;color:#86909c;font-size:11px;line-height:16px;overflow-wrap:anywhere}
+.item-detail-standard{margin-top:14px}
+.item-detail-section{margin-top:14px;padding-top:14px;border-top:1px solid #f2f3f5}
+.item-detail-section>span{display:block;color:#86909c;font-size:11px;line-height:16px}
+.item-detail-section>p{color:#1f2329;font-size:13px;line-height:20px;white-space:pre-line;overflow-wrap:anywhere}
+.item-detail .notice{margin-top:12px}
+.item-detail .abnormal-form{margin-top:14px}
+.item-detail .work-record-summary{margin-top:12px}
+.item-detail .review-note{margin-top:12px;padding-top:12px;border-top:1px solid #f2f3f5}
+.item-detail .abnormal-form .field-label:first-child{margin-bottom:8px;color:#1f2329;font-size:13px;font-weight:600}
+/* 处置记录：作业记录、报修、复检与处置历史合并为一条时间线 */
+.disposal-records{margin-top:14px}
+.disposal-records-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+.disposal-records-head>b{color:#1f2329;font-size:13px;line-height:20px;font-weight:600}
+.disposal-records-head>span{color:#86909c;font-size:11px;line-height:16px;white-space:nowrap}
+.disposal-timeline{margin-top:10px}
+.disposal-record-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:2px}
+.disposal-record-head strong{min-width:0;color:#1f2329;font-size:13px;line-height:20px;font-weight:500;overflow-wrap:anywhere}
+.disposal-record-head small{margin-left:auto;color:#86909c;font-size:11px;line-height:16px;white-space:nowrap}
+.disposal-tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;background:#f2f3f5;color:#4e5969;font-size:10px;line-height:18px;white-space:nowrap}
+.disposal-tag.work{background:#e8f3ff;color:#1677ff}
+.disposal-tag.repair{background:#fff3e8;color:#d25f00}
+.disposal-tag.recheck{background:#e8ffea;color:#00a870}
+.disposal-record p{margin-top:4px;color:#4e5969;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.disposal-record .disposal-record-state{color:#1f2329}
+.disposal-record .issue-media-list{margin-top:6px}
+.disposal-record .issue-repair-link{margin-top:6px}
+.disposal-empty{padding:12px;border-radius:8px;background:#f7f8fa;color:#86909c;font-size:12px;line-height:18px}
+.disposal-actions{margin-top:12px}

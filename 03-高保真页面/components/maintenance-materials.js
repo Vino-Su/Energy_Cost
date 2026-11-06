@@ -11,7 +11,7 @@
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>'
   };
-  var state = { scope: 'today', taskId: '', view: 'tasks', q: '', vehicle: 'all', data: null, record: null, scopeKeys: null, scopeLabel: '' };
+  var state = { scope: 'today', taskId: '', view: 'aggregate', q: '', vehicle: 'all', data: null, record: null, scopeKeys: null, scopeLabel: '' };
 
   function api() { return window.MaintenanceTasks; }
   function project() { return window.CityStewardCommon ? CityStewardCommon.getCurrentProject() : { id: 'sz-ns', name: '深圳南山智慧环卫项目' }; }
@@ -195,10 +195,7 @@
     var permission = checkPermission();
     if (!permission.ok) return permission;
     if (!task || task.projectId !== project().id) return { ok: false, reason: '任务不存在或不属于当前项目' };
-    if (task.status === 'invalid') return { ok: false, reason: '任务已失效，仅支持查看物料清单' };
-    if (finished(task)) return { ok: false, reason: '任务已结束，仅支持查看物料清单' };
     if (task.ownerId && task.ownerId !== api().actor.id) return { ok: false, reason: '任务由他人执行，仅支持查看物料清单' };
-    if (['pending', 'running', 'overdue'].indexOf(task.status) < 0) return { ok: false, reason: '当前任务状态不可生成领料二维码' };
     var items = taskMaterials(task);
     if (!items.length) return { ok: false, reason: '当前任务无需领取物料' };
     if (!summarize(items).complete) return { ok: false, reason: '物料信息不完整，暂不能生成二维码' };
@@ -229,7 +226,8 @@
 
   function readStore() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { return {}; } }
   function writeStore(value) { try { localStorage.setItem(STORE_KEY, JSON.stringify(value)); } catch (e) { throw new Error('清单编号保存失败，请检查浏览器存储空间'); } }
-  function listKey(scope, taskId) {
+  function listKey(scope, taskId, itemId) {
+    if (scope === 'item') return 'item:' + project().id + ':' + api().actor.id + ':' + taskId + ':' + itemId;
     if (scope !== 'today') return 'task:' + project().id + ':' + api().actor.id + ':' + taskId;
     var key = 'today:' + project().id + ':' + api().actor.id + ':' + todayKey();
     if (state.scopeKeys !== null) key += ':scope-' + hash32(state.scopeKeys.slice().sort().join('|') || 'empty');
@@ -269,21 +267,50 @@
     };
   }
 
-  function generate(scope, tasks) {
+  function generate(scope, tasks, itemId) {
     var permission = checkPermission();
     if (!permission.ok) return { ok: false, message: permission.reason };
     if (!tasks || !tasks.length) return { ok: false, message: '当前清单无物料' };
     var check = scope === 'today' ? canGenerateToday(todayData(scopeTasks())) : canGenerateTask(tasks[0]);
     if (!check.ok) return { ok: false, message: check.reason };
     var fp = fingerprint(scope, tasks);
-    var key = listKey(scope, scope === 'task' ? tasks[0].id : '');
+    var key = listKey(scope, scope === 'today' ? '' : tasks[0].id, itemId);
     var store = readStore(), slot = store[key] || {};
     if (slot.current && slot.current.fingerprint === fp) return { ok: true, record: slot.current, reused: true };
     var record = makeRecord(scope, tasks, fp);
+    if (scope === 'item') record.sourceItemId = itemId;
     if (slot.current) record.previousCode = slot.current.code;
     store[key] = { current: record, previous: slot.current || slot.previous || null };
     writeStore(store);
     return { ok: true, record: record, reused: false };
+  }
+
+  // 从原始物料快照选取当前检查项，避免同件号在其他检查项中的用量被一并领取。
+  function generateItem(task, item, options) {
+    var isPlannedReplacement = item && item.actionType === '更换';
+    var isAbnormal = task && item && task.answers && task.answers[item.id] && task.answers[item.id].result === 'abnormal';
+    var isAbnormalReplacement = isAbnormal && (options && options.action === '更换' || String(item.disposition || '').split('/').some(function (action) { return trim(action) === '更换'; }));
+    if (!task || !item || (!isPlannedReplacement && !isAbnormalReplacement)) return { ok: false, message: '该检查项无需领取更换零部件' };
+    var materials = rawMaterials(task).filter(function (raw) {
+      if (raw.category === 'consumable') return false;
+      if (item.sourceNo != null && raw.sourceNo != null) return String(raw.sourceNo) === String(item.sourceNo);
+      return raw.system === item.system && raw.sourceItem === item.name && raw.partNumber === item.partNumber;
+    });
+    // 异常处置更换不进入任务级/今日级物料汇总，作业记录仍需按当前检查项快照出示零部件。
+    if (!materials.length && isAbnormalReplacement) materials = [{
+      sourceNo: item.sourceNo,
+      system: item.system,
+      sourceItem: item.name,
+      partNumber: item.partNumber,
+      name: item.part || item.name,
+      version: item.partVersion,
+      qty: 1,
+      unit: '件',
+      actionType: '更换'
+    }];
+    var scoped = Object.assign({}, task, { systems: [], materials: materials });
+    if (!scoped.materials.length) return { ok: false, message: '未配置该检查项的零部件领料信息' };
+    return generate('item', [scoped], item.id);
   }
 
   function makeQrCanvas(content, scale, quiet) {
@@ -400,9 +427,10 @@
   function renderTaskHero(task) {
     var hero = document.getElementById('materialsHero');
     hero.innerHTML = '<div class="material-hero-top"><span>' + esc(dateLabel()) + '</span><span>' + esc(project().name) + '</span></div>' +
-      '<div class="material-hero-title">任务作业准备</div>' +
+      '<div class="material-hero-kicker">任务作业准备</div>' +
+      '<div class="material-hero-title">' + esc(task.plan || '维护任务') + '</div>' +
       '<div class="material-hero-sub">' + esc(task.plate || '未登记车牌') + ' · ' + esc(task.network || '未记录') + ' · ' + esc(task.vehicle || '未记录车型') + '</div>' +
-      '<div class="material-hero-foot"><span>' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + '</span>' + tag(task.status, task.statusText) + '</div>';
+      '<div class="material-hero-foot"><span>' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + ' · 截止 ' + esc(task.deadline || '未记录') + '</span>' + tag(task.status, task.statusText) + '</div>';
   }
 
   function renderTodayHero(data) {
@@ -419,16 +447,6 @@
       '</div>';
   }
 
-  function renderTaskContext(task, items) {
-    var el = document.getElementById('materialsContext');
-    var summary = summarize(items);
-    el.hidden = false;
-    el.innerHTML = '<div class="material-context-head"><div><span class="material-context-label">任务物料</span><strong>' + esc(task.plan || '维护任务') + '</strong></div>' + tag(task.status, task.statusText) + '</div>' +
-      '<div class="material-context-meta">' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + ' · 截止 ' + esc(task.deadline || '未记录') + '</div>' +
-      '<div class="material-summary"><div><strong>' + summary.count + '</strong><span>物料项</span></div><div><strong>' + esc(summary.quantityText) + '</strong><span>领用数量</span></div><div class="material-summary-status ' + (summary.complete ? 'ok' : 'warn') + '">' + (summary.complete ? '物料信息完整' : '物料信息不完整') + '</div></div>' +
-      '<p class="material-context-note">零部件与耗材分组展示，请按清单提前备齐。</p>';
-  }
-
   function renderTools(tasks) {
     var el = document.getElementById('materialsTools'), seen = {}, tools = [];
     if (!el) return;
@@ -436,7 +454,7 @@
       api().taskTools(task).forEach(function (name) { if (!seen[name]) { seen[name] = true; tools.push(name); } });
     });
     el.hidden = !tools.length;
-    el.innerHTML = '<h2>工具<span>开始检查前备齐</span></h2><div class="material-tools-list">' + tools.map(function (name) { return '<span>' + esc(name) + '</span>'; }).join('') + '</div>';
+    el.innerHTML = '<h2>工具<span>' + (state.scope === 'today' ? tools.length + ' 项 · ' : '') + '开始检查前备齐</span></h2><div class="material-tools-list">' + tools.map(function (name) { return '<span>' + esc(name) + '</span>'; }).join('') + '</div>';
   }
 
   function renderTodayToolbar(data) {
@@ -509,7 +527,7 @@
       content.innerHTML = emptyBlock('当前任务无需领取物料', '该任务未配置更换配件或作业耗材。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回任务详情</a>');
       bar.hidden = true; return;
     }
-    content.innerHTML = '<div class="material-task-detail-head"><span>零部件与耗材</span><b>' + summarize(items).count + ' 项</b></div>' + groupTaskMaterials(items);
+    content.innerHTML = groupTaskMaterials(items);
     var check = canGenerateTask(task);
     bar.hidden = false;
     bar.innerHTML = check.ok ? '<div class="material-bar-hint">生成后请出示给仓储人员扫码领取</div><button type="button" class="primary material-generate" data-generate>生成领料二维码</button>' : '<div class="material-readonly">' + esc(check.reason) + '</div>';
@@ -529,7 +547,6 @@
       var task = api() ? api().get(state.taskId) : null;
       if (!task || task.projectId !== project().id) {
         document.getElementById('materialsHero').innerHTML = '';
-        document.getElementById('materialsContext').hidden = true;
         document.getElementById('materialsToolbar').hidden = true;
         document.getElementById('materialsBar').hidden = true;
         document.getElementById('materialsTools').hidden = true;
@@ -538,8 +555,6 @@
         return;
       }
       renderTaskHero(task);
-      var items = taskMaterials(task);
-      renderTaskContext(task, items);
       renderTools([task]);
       renderTaskContent(task);
       return;
@@ -548,7 +563,6 @@
     state.data = data;
     renderTools(data.allToday);
     renderTodayHero(data);
-    document.getElementById('materialsContext').hidden = true;
     if (data.tasks.length) { renderTodayToolbar(data); renderContent(data); } else { document.getElementById('materialsToolbar').hidden = true; renderContent(data); }
     renderBar(data);
   }
@@ -654,7 +668,6 @@
     TopCapsule.mount(document.getElementById('capsule'), { title: '作业准备', back: goBack, onExit: goBack });
     if (!current || !ALLOWED.includes(current.role)) {
       document.getElementById('materialsHero').innerHTML = '';
-      document.getElementById('materialsContext').hidden = true;
       document.getElementById('materialsToolbar').hidden = true;
       document.getElementById('materialsBar').hidden = true;
       document.getElementById('materialsTools').hidden = true;
@@ -678,6 +691,7 @@
     canGenerateTask: canGenerateTask,
     canGenerateToday: canGenerateToday,
     generate: generate,
+    generateItem: generateItem,
     makeQrCanvas: makeQrCanvas,
     renderQr: renderQr,
     saveQr: saveQr,
