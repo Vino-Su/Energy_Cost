@@ -149,6 +149,20 @@
             font-size: 14px; line-height: 20px; text-align: center; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: all 0.2s ease;
         }
         .toast.show { transform: translate(-50%, 0); opacity: 1; }
+        /* 离开确认（UI 6.5.1） */
+        .confirm-overlay {
+            position: fixed; inset: 0; z-index: 40; width: min(100%, 375px); margin: 0 auto;
+            display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5);
+        }
+        .confirm-overlay.show { display: flex; }
+        .confirm-card { width: 280px; padding: 24px 20px 20px; border-radius: 16px; background: #ffffff; text-align: center; }
+        .confirm-title { margin-bottom: 6px; color: #000000d9; font-size: 16px; font-weight: 600; line-height: 24px; }
+        .confirm-desc { margin-bottom: 18px; color: #00000073; font-size: 14px; line-height: 22px; }
+        .confirm-buttons { display: flex; gap: 8px; }
+        .confirm-btn { flex: 1; height: 40px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+        .confirm-btn.secondary { border: 1px solid #e8e8e8; background: #ffffff; color: #000000d9; }
+        .confirm-btn.primary { border: 1px solid #1677ff; background: #1677ff; color: #ffffff; }
+        .confirm-btn:active { opacity: 0.85; }
     </style>
 </head>
 <body>
@@ -204,6 +218,17 @@
         <button type="button" class="page-button page-button--cancel" id="js-cancel">取消</button>
         <button type="button" class="page-button page-button--submit" id="js-submit">提交</button>
     </footer>
+
+    <div class="confirm-overlay" id="leaveConfirm" role="dialog" aria-modal="true" aria-labelledby="leaveConfirmTitle">
+        <div class="confirm-card">
+            <div class="confirm-title" id="leaveConfirmTitle">放弃本次上报？</div>
+            <div class="confirm-desc">已填写的内容不会保留</div>
+            <div class="confirm-buttons">
+                <button type="button" class="confirm-btn secondary" id="leaveCancel">继续填写</button>
+                <button type="button" class="confirm-btn primary" id="leaveConfirmBtn">放弃上报</button>
+            </div>
+        </div>
+    </div>
     <!-- 问题类型级联选择：底部弹窗（一级分类 + 二级问题） -->
     <div class="cascade-mask" id="js-cascade-mask"></div>
     <div class="cascade-sheet" id="js-cascade-sheet" role="dialog" aria-modal="true" aria-label="选择问题类型">
@@ -227,7 +252,9 @@
     (function () {
         'use strict';
         var params = new URLSearchParams(location.search);
-        var taskId = params.get('task') || 'I002';
+        // 快捷上报允许无任务上报；其他入口保持原有任务上下文。
+        var isQuickReport = params.get('source') === 'quick-report';
+        var taskId = params.get('task') || (isQuickReport ? '' : 'I002');
         var taskLocations = { I001: '滨江路东段', I002: '中央广场片区', I003: '科苑路南段', I004: '创业路西段' };
         // 详细地点（自动获取手机当前位置，演示按任务映射）
         var taskDetailLocations = {
@@ -245,9 +272,23 @@
         var photoCountEl = document.getElementById('js-photo-count');
         var toastEl = document.getElementById('js-toast');
         var toastTimer = null;
-        document.getElementById('js-task-no').textContent = taskId;
-        document.getElementById('js-location').textContent = (taskLocations[taskId] || '中央广场') + '北门';
-        document.getElementById('js-detail-location').textContent = taskDetailLocations[taskId] || '当前位置附近';
+        function nowStamp() {
+            var d = new Date();
+            function pad(n) { return (n < 10 ? '0' : '') + n; }
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        }
+        if (taskId) {
+            document.getElementById('js-task-no').textContent = taskId;
+            document.getElementById('js-location').textContent = (taskLocations[taskId] || '中央广场') + '北门';
+            document.getElementById('js-detail-location').textContent = taskDetailLocations[taskId] || '当前位置附近';
+        } else {
+            // 无任务上报：不绑定任务与车辆，位置取当前定位。
+            document.getElementById('js-task-no').textContent = '未关联任务';
+            document.getElementById('js-occur-time').textContent = nowStamp();
+            document.getElementById('js-coordinate').textContent = '113.9362, 22.5405';
+            document.getElementById('js-location').textContent = '当前位置';
+            document.getElementById('js-detail-location').textContent = '当前位置附近';
+        }
         function readStoredPhoto() { try { return sessionStorage.getItem(photoKey); } catch (e) { return null; } }
         function renderPhotoGrid() {
             photoGrid.querySelectorAll('.photo-thumb').forEach(function (el) { el.remove(); });
@@ -274,7 +315,38 @@
             clearTimeout(toastTimer);
             toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
         }
-        function backToMap() { location.href = 'inspection-management.html?task=' + encodeURIComponent(taskId); }
+        function backToMap() {
+            location.href = taskId
+                ? 'inspection-management.html?task=' + encodeURIComponent(taskId)
+                : 'vehicle-management.html?tab=service';
+        }
+        // 来源页优先：快捷上报统一返回原工作空间 Tab。
+        function returnTarget() {
+            var target = params.get('returnUrl');
+            if (!target) return '';
+            try {
+                var url = new URL(target, location.href);
+                if (url.origin === location.origin) return url.href;
+            } catch (e) {}
+            return '';
+        }
+        function backToSource() {
+            var target = returnTarget();
+            if (target) { location.href = target; return; }
+            backToMap();
+        }
+        function isDirty() {
+            return photoList.length > 0
+                || !!document.getElementById('js-description').value.trim()
+                || !!(problemType && (problemType.primary || problemType.secondary));
+        }
+        function requestLeave() {
+            if (!isDirty()) { backToSource(); return; }
+            document.getElementById('leaveConfirm').classList.add('show');
+        }
+        function closeLeaveConfirm() {
+            document.getElementById('leaveConfirm').classList.remove('show');
+        }
         function clearForm() {
             photoList = [];
             renderPhotoGrid();
@@ -399,14 +471,22 @@
         // 顶部胶囊（通用组件）
         TopCapsule.mount(document.getElementById('js-capsule'), {
             title: '事件上报',
-            back: backToMap,
+            back: requestLeave,
             moreItems: [
                 { label: '清空内容', action: function () { clearForm(); } },
                 { label: '关于', action: function () { showToast('品质巡查 v1.0'); } }
             ],
-            onExit: backToMap
+            onExit: requestLeave
         });
-        document.getElementById('js-cancel').addEventListener('click', backToMap);
+        document.getElementById('js-cancel').addEventListener('click', requestLeave);
+        document.getElementById('leaveCancel').addEventListener('click', closeLeaveConfirm);
+        document.getElementById('leaveConfirmBtn').addEventListener('click', function () {
+            closeLeaveConfirm();
+            backToSource();
+        });
+        document.getElementById('leaveConfirm').addEventListener('click', function (event) {
+            if (event.target === this) closeLeaveConfirm();
+        });
         // 语音输入：可复用，点击进入录音态，再次点击或自动结束完成识别并填入
         function bindVoice(btnId, hintId, targetId, sampleText, hintIdle) {
             var btn = document.getElementById(btnId);
@@ -450,7 +530,7 @@
             if (photoList.length === 0) { showToast('请先拍摄事件图片'); return; }
             showToast('事件已提交，已同步至环卫云');
             try { sessionStorage.removeItem(photoKey); } catch (e) {}
-            setTimeout(backToMap, 700);
+            setTimeout(backToSource, 700);
         });
         // 预填充：若由地图页拍照后跳转而来，带入已拍首张照片
         var stored = readStoredPhoto();

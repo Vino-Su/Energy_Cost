@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>上报运维工单 - 城市管家</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="components/maintenance-dynamic-report.css">
+    <link rel="stylesheet" href="components/vehicle-number-field.css">
+    <script src="components/app-common.js"></script>
+    <script src="components/city-steward-role.js"></script>
+    <script src="components/vehicle-demo-state.js"></script>
+</head>
+<body data-page="dynamic-orders" data-no-project-switcher="true">
+    <div class="top-nav">
+        <a href="javascript:void(0)" id="navBack" class="top-nav-back" aria-label="返回">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </a>
+        <div class="top-nav-title">上报运维工单</div>
+    </div>
+
+    <main class="content-area">
+        <section class="form-card permission-card" id="permissionCard" hidden>
+            <strong>当前角色没有上报权限</strong>
+            <p>动态运维工单仅支持项目经理、应急运维员上报。</p>
+        </section>
+
+        <section class="form-card" id="formCard">
+            <div class="form-card-title">工单信息</div>
+
+            <div class="field-block">
+                <div class="field-label"><span><span class="required">*</span>车辆</span><span class="optional">手动填写或扫码</span></div>
+                <div id="dynamicVehicleField"></div>
+            </div>
+
+            <div class="field-block">
+                <div class="field-label"><span>零部件</span><span class="optional">选填，最多100字</span></div>
+                <input type="text" class="input-field" id="dynamicPart" maxlength="100" placeholder="请输入需要处置的零部件">
+            </div>
+
+            <div class="field-block">
+                <div class="field-label"><span>运维动作</span><span class="optional">选填</span></div>
+                <div class="select-wrap">
+                    <select class="select-field" id="dynamicAction" aria-label="选择运维动作">
+                        <option value="">请选择</option>
+                        <option>更换</option>
+                        <option>调整</option>
+                        <option>加注</option>
+                        <option>清理</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field-block">
+                <div class="field-label"><span>问题描述</span><span class="optional">选填，最多500字</span></div>
+                <div class="desc-field">
+                    <textarea class="textarea-field" id="dynamicDescription" maxlength="500" rows="3" placeholder="描述发现的问题和处置需求，也可口述"></textarea>
+                    <button type="button" class="voice-btn" id="dynamicVoiceBtn" aria-label="点击语音输入问题描述" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
+                        <span class="voice-text">语音</span>
+                        <span class="voice-dot" hidden></span>
+                    </button>
+                </div>
+                <p class="voice-hint" id="dynamicVoiceHint">点击语音按钮，说出问题即可自动填入</p>
+            </div>
+
+            <div class="field-block">
+                <div class="field-label"><span>截止时间</span><span class="optional">选填，须晚于当前时间</span></div>
+                <input type="datetime-local" class="input-field" id="dynamicDeadline">
+            </div>
+
+            <p class="form-error" id="dynamicError" role="alert"></p>
+        </section>
+    </main>
+
+    <footer class="bottom-actions" id="reportActions">
+        <button type="button" class="action-btn secondary" id="cancelBtn">取消</button>
+        <button type="button" class="action-btn primary" id="submitBtn">提交工单</button>
+    </footer>
+
+    <div class="confirm-overlay" id="leaveConfirm" role="dialog" aria-modal="true" aria-labelledby="leaveConfirmTitle">
+        <div class="confirm-card">
+            <div class="confirm-title" id="leaveConfirmTitle">放弃本次上报？</div>
+            <div class="confirm-desc">已填写的内容不会保留</div>
+            <div class="confirm-buttons">
+                <button type="button" class="confirm-btn secondary" id="leaveCancel">继续填写</button>
+                <button type="button" class="confirm-btn primary" id="leaveConfirmBtn">放弃上报</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="components/maintenance-data.js"></script>
+    <script src="components/maintenance-location-data.js"></script>
+    <script src="components/vehicle-number-field.js"></script>
+    <script src="components/maintenance.js"></script>
+    <script>
+        (function () {
+            'use strict';
+            var params = new URLSearchParams(location.search);
+            var api = window.MaintenanceTasks;
+            var toastEl = document.getElementById('toast');
+            var toastTimer = null;
+            var submitting = false;
+            var vehicleField = null;
+            var voiceState = { recording: false, timer: null };
+
+            function showToast(message) {
+                toastEl.textContent = message;
+                toastEl.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+            }
+
+            function returnUrl() {
+                var target = params.get('returnUrl');
+                if (target) {
+                    try {
+                        var url = new URL(target, location.href);
+                        if (url.origin === location.origin) return url.href;
+                    } catch (e) {}
+                }
+                return 'vehicle-management.html?tab=service';
+            }
+
+            function exitPage() { location.href = returnUrl(); }
+
+            function elements() {
+                return {
+                    part: document.getElementById('dynamicPart'),
+                    action: document.getElementById('dynamicAction'),
+                    description: document.getElementById('dynamicDescription'),
+                    deadline: document.getElementById('dynamicDeadline'),
+                    error: document.getElementById('dynamicError'),
+                    submit: document.getElementById('submitBtn')
+                };
+            }
+
+            function isDirty() {
+                var el = elements();
+                return !!((vehicleField && vehicleField.isDirty()) || el.part.value.trim() || el.action.value || el.description.value.trim() || el.deadline.value);
+            }
+
+            function requestLeave() {
+                if (!isDirty()) { exitPage(); return; }
+                document.getElementById('leaveConfirm').classList.add('show');
+            }
+
+            function closeLeaveConfirm() {
+                document.getElementById('leaveConfirm').classList.remove('show');
+            }
+
+            // ---- 语音输入（与动态工单列表保持一致） ----
+            function voiceElements() {
+                return {
+                    btn: document.getElementById('dynamicVoiceBtn'),
+                    hint: document.getElementById('dynamicVoiceHint'),
+                    input: document.getElementById('dynamicDescription')
+                };
+            }
+            function voiceSet(recording) {
+                var el = voiceElements();
+                voiceState.recording = recording;
+                el.btn.classList.toggle('is-recording', recording);
+                el.btn.setAttribute('aria-pressed', String(recording));
+                el.btn.querySelector('.voice-text').textContent = recording ? '结束' : '语音';
+                el.btn.querySelector('.voice-dot').hidden = !recording;
+                el.hint.textContent = recording ? '正在聆听，请说出问题现象……' : '点击语音按钮，说出问题即可自动填入';
+            }
+            function voiceStop(append) {
+                if (!voiceState.recording) return;
+                clearTimeout(voiceState.timer);
+                voiceState.timer = null;
+                voiceSet(false);
+                if (!append) return;
+                var el = voiceElements();
+                var addition = '现场发现部件存在异常，需检查后处置';
+                var current = el.input.value.trim();
+                el.input.value = (current ? current + ' ' + addition : addition).slice(0, 500);
+                showToast('语音已识别并填入');
+            }
+            function voiceToggle() {
+                if (voiceState.recording) { voiceStop(true); return; }
+                voiceSet(true);
+                clearTimeout(voiceState.timer);
+                voiceState.timer = setTimeout(function () { voiceStop(true); }, 4000);
+            }
+
+            function mountVehicleField() {
+                vehicleField = VehicleNumberField.mount(document.getElementById('dynamicVehicleField'), {
+                    mode: 'project',
+                    projectId: CityStewardCommon.getCurrentProject().id,
+                    binding: window.VehicleDemoState && VehicleDemoState.getBinding ? VehicleDemoState.getBinding() : null,
+                    onNotify: showToast
+                });
+            }
+
+            function submit() {
+                if (submitting) return;
+                var el = elements();
+                var vehicleCheck = vehicleField ? vehicleField.validate() : { ok: false, message: '请填写或扫码获取车辆编号' };
+                var network = vehicleField ? vehicleField.getValue() : '';
+                var part = el.part.value.trim();
+                var action = el.action.value;
+                var description = el.description.value.trim();
+                var deadline = el.deadline.value;
+                el.error.textContent = '';
+                if (!vehicleCheck.ok) { el.error.textContent = vehicleCheck.message; return; }
+                if (!network) { el.error.textContent = '未找到当前项目车辆，请核对车牌号或车辆编号'; return; }
+                if (!part && !action && !description) {
+                    el.error.textContent = '请至少填写零部件、运维动作或问题描述中的一项';
+                    el.description.focus();
+                    return;
+                }
+                if (part.length > 100) { el.error.textContent = '零部件最多100字'; el.part.focus(); return; }
+                if (description.length > 500) { el.error.textContent = '问题描述最多500字'; el.description.focus(); return; }
+                if (deadline && new Date(deadline).getTime() <= Date.now()) {
+                    el.error.textContent = '截止时间须晚于当前时间';
+                    el.deadline.focus();
+                    return;
+                }
+                submitting = true;
+                voiceStop(false);
+                el.submit.disabled = true;
+                el.submit.classList.add('is-loading');
+                el.submit.textContent = '提交中…';
+                api.createDynamic({ network: network, part: part, action: action, description: description, deadline: deadline })
+                    .then(function () {
+                        showToast('运维工单已上报');
+                        setTimeout(exitPage, 900);
+                    })
+                    .catch(function (error) {
+                        el.error.textContent = error.message || '提交失败，请稍后重试';
+                    })
+                    .then(function () {
+                        submitting = false;
+                        el.submit.disabled = false;
+                        el.submit.classList.remove('is-loading');
+                        el.submit.textContent = '提交工单';
+                    });
+            }
+
+            function init() {
+                var role = api ? api.role : '';
+                if (!api || ['project-manager', 'safety-officer'].indexOf(role) < 0) {
+                    document.getElementById('formCard').hidden = true;
+                    document.getElementById('reportActions').hidden = true;
+                    document.getElementById('permissionCard').hidden = false;
+                    return;
+                }
+                mountVehicleField();
+                document.getElementById('navBack').addEventListener('click', requestLeave);
+                document.getElementById('cancelBtn').addEventListener('click', requestLeave);
+                document.getElementById('leaveCancel').addEventListener('click', closeLeaveConfirm);
+                document.getElementById('leaveConfirmBtn').addEventListener('click', function () {
+                    closeLeaveConfirm();
+                    exitPage();
+                });
+                document.getElementById('leaveConfirm').addEventListener('click', function (event) {
+                    if (event.target === this) closeLeaveConfirm();
+                });
+                document.getElementById('dynamicVoiceBtn').addEventListener('click', voiceToggle);
+                document.getElementById('submitBtn').addEventListener('click', submit);
+            }
+
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+            else init();
+        })();
+    </script>
+</body>
+</html>

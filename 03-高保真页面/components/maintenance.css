@@ -54,3 +54,25 @@ body[data-page="detail"] .action-bar .secondary { border-color: #e5e6eb; color: 
 .filter-sheet-item.active{color:#1677ff;font-weight:500}
 .filter-sheet-check{visibility:hidden;color:#1677ff}
 .filter-sheet-item.active .filter-sheet-check{visibility:visible}
+
+/* 文本域语音输入：文本域右侧竖排麦克风按钮，录制中切换为蓝底白字 */
+.voice-field{display:flex;align-items:stretch;gap:8px}
+.voice-field textarea{flex:1 1 auto;width:auto;min-width:0}
+.voice-btn{flex:none;width:64px;min-height:80px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px solid #1677ff;border-radius:8px;background:#e6f4ff;color:#1677ff;font:inherit;font-size:13px;font-weight:600;line-height:18px}
+.voice-btn:active{background:#d1ecff;opacity:.9}
+.voice-btn svg{width:24px;height:24px;flex:none}
+.voice-btn-rec{background:#1677ff;border-color:#1677ff;color:#fff}
+.voice-dot{width:8px;height:8px;border-radius:50%;background:#fff;animation:voicePulse .9s ease-in-out infinite}
+@keyframes voicePulse{0%,100%{opacity:.4;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+.voice-hint{margin-top:6px}
+
+/* 统一上报弹窗：顶部只读基础信息 + 问题描述 + 现场照片/视频，动态运维与故障报修共用。 */
+.report-form .report-base{margin:0 0 4px;padding:2px 12px;border:1px solid #eef0f3;border-radius:10px;background:#f7f8fa}
+.report-form .report-base .info-row{display:grid;grid-template-columns:118px minmax(0,1fr);align-items:start;gap:10px;padding:9px 0;border-bottom:1px solid #eaedf1;font-size:13px;line-height:20px}
+.report-form .report-base .info-row:last-child{border-bottom:0}
+.report-form .report-base .info-row span:first-child{color:#86909c;font-size:12px;line-height:20px}
+.report-form .report-base .info-row span:last-child{color:#1f2329;text-align:left;overflow-wrap:anywhere}
+.report-form .field{margin-top:14px}
+.report-form .field:first-child{margin-top:0}
+.report-form .media-grid{margin-top:8px}
+.report-form .media-grid:empty{display:none}

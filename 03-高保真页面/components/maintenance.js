@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'kuwash-maintenance-v2', CHECK_MODEL_VERSION = 'v4-x1sw-control', DATA = window.MAINTENANCE_DATA || [];
+  var KEY = 'kuwash-maintenance-v2', CHECK_MODEL_VERSION = 'v5-x1sw-20261113', DATA = window.MAINTENANCE_DATA || [];
   var LABELS = {pending:'待开始',running:'进行中',overdue:'已逾期',completed:'已完成','late-completed':'逾期完成',invalid:'已失效'};
   var GROUPS = [{key:'pending',label:'待开始',statuses:['pending','overdue']},{key:'running',label:'进行中',statuses:['running']},{key:'completed',label:'已完成',statuses:['completed','late-completed']},{key:'invalid',label:'已失效',statuses:['invalid']}];
   // 维护动作仅保留处置类动作；清洗、标定属执行的检查动作，不作为异常处置动作记录。
@@ -40,10 +40,55 @@
     if (['pending','running','overdue'].includes(t.status) && new Date(t.deadlineAt).getTime() <= now) t.status=t.type==='日例保'&&!t.ownerId?'invalid':'overdue';
     t.statusText=LABELS[t.status];return t;
   }
-  // X1-SW 任务以数据文件中的检查方式（车辆自检/控车检查/人工检查）为准：本地快照版本不匹配时丢弃其执行数据，避免旧快照覆盖目录配置导致日例保仅显示人工检查。
+  // X1-SW 按新版清单区分车辆自检和人工检查；清单版本变化时使用新任务快照，避免旧序号、结果和控车环节串入新清单。
   function structureChanged(source,saved){return !!(saved.type&&saved.type!==source.type||saved.cycle&&saved.cycle!==source.cycle||saved.network&&saved.network!==source.network||saved.plate&&saved.plate!==source.plate||saved.plan&&saved.plan!==source.plan);}
-  function get(id) { var source=DATA.find(function(t){return t.id===id;});if(!source)return null;var saved=read()[id]||{};if(source.generationVersion&&saved.generationVersion!==source.generationVersion)saved={};else if(structureChanged(source,saved))saved={};if(/^M-X1SW-/.test(id)&&saved.systems&&saved.checkModelVersion!==CHECK_MODEL_VERSION){saved=Object.assign({},saved);delete saved.systems;delete saved.answers;delete saved.attachments;delete saved.repairs;delete saved.issueHandling;delete saved.selfTest;}return normalize(Object.assign({},source,saved)); }
-  function all() { return DATA.map(function(t){return get(t.id);}).filter(function(t){return t.projectId===project.id;}); }
+  function get(id) { var saved=read()[id]||{},source=DATA.find(function(t){return t.id===id;})||(saved.workOrderType==='dynamic'?saved:null);if(!source)return null;if(source.generationVersion&&saved.generationVersion!==source.generationVersion)saved={};else if(structureChanged(source,saved))saved={};if(/^M-X1SW-/.test(id)&&saved.checkModelVersion!==CHECK_MODEL_VERSION)saved={};return normalize(Object.assign({},source,saved)); }
+  function all() { return DATA.map(function(t){return get(t.id);}).filter(function(t){return t.projectId===project.id&&t.workOrderType!=='dynamic';}); }
+  function dynamicAll() { var saved=read(),ids=DATA.filter(function(t){return t.workOrderType==='dynamic';}).map(function(t){return t.id;});Object.keys(saved).forEach(function(id){if(saved[id].workOrderType==='dynamic'&&ids.indexOf(id)<0)ids.push(id);});return ids.map(get).filter(function(t){return t&&t.projectId===project.id&&t.workOrderType==='dynamic';}); }
+  async function createDynamic(input) {
+    if(!['project-manager','safety-officer'].includes(role))throw new Error('当前角色无权上报运维工单');
+    var vehicles=window.MAINTENANCE_LOCATION&&window.MAINTENANCE_LOCATION.vehicles||{},vehicle=vehicles[input.network];
+    if(!vehicle||vehicle.projectId!==project.id)throw new Error('请选择当前项目车辆');
+    var sourceTaskId=String(input.sourceTaskId||''),sourceItemId=String(input.sourceItemId||'');
+    function checkSource(){
+      if(!sourceTaskId&&!sourceItemId)return;
+      var sourceTask=sourceTaskId&&get(sourceTaskId);
+      if(!sourceTask||sourceTask.workOrderType==='dynamic'||sourceTask.projectId!==project.id||sourceTask.network!==input.network||!items(sourceTask).some(function(x){return x.id===sourceItemId;}))throw new Error('来源检查项不存在或不属于当前车辆');
+      if(!owns(sourceTask)||!sourceTask.scanned)throw new Error('来源任务不可编辑，请刷新后重试');
+      if((dynamicAll()||[]).some(function(order){return String(order.sourceTaskId)===sourceTaskId&&String(order.sourceItemId)===sourceItemId;}))throw new Error('该检查项已上报过动态运维工单，请勿重复上报');
+    }
+    checkSource();
+    var part=String(input.part||'').trim(),description=String(input.description||'').trim(),action=String(input.action||'').trim();
+    if(!part&&!description&&!action)throw new Error('请至少填写零部件、运维动作或问题描述中的一项');
+    if(part.length>100||description.length>500)throw new Error('零部件最多100字，问题描述最多500字');
+    if(sourceTaskId&&!description)throw new Error('请填写问题描述');
+    if(action&&['调整','更换','加注','清理'].indexOf(action)<0)throw new Error('请选择运维动作');
+    var deadline=input.deadline||'';
+    if(deadline&&(!Number.isFinite(new Date(deadline+':00+08:00').getTime())||new Date(deadline+':00+08:00').getTime()<=Date.now()))throw new Error('截止时间须晚于当前时间');
+    var files=Array.isArray(input&&input.files)?input.files:[];
+    if(files.length>6)throw new Error('现场材料最多6份');
+    var media=[],uploaded=[];
+    try{
+      for(var i=0;i<files.length;i++){
+        var raw=files[i],file=String(raw&&raw.type||'').indexOf('video/')===0?raw:asImage(raw);
+        if(!file)throw new Error('请选择图片或视频作为现场材料');
+        var mediaKey='dynamic-report-'+Date.now()+'-'+i+'-'+Math.random().toString(36).slice(2);
+        await mediaStore('put',mediaKey,file);
+        uploaded.push(mediaKey);
+        media.push({key:mediaKey,type:file.type||'image/jpeg',name:file.name||'现场材料'});
+      }
+      var id='DWO-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),at=stamp(),itemId=id+'-item-1';
+      var effectiveAction=action||'调整',itemPart=part||'待确认处置项';
+      var title=action&&part?action+part:part?'处置'+part:action?action+'待确认部件':'动态运维工单';
+      var order={id:id,orderNo:'DY-'+id.slice(4),workOrderType:'dynamic',projectId:project.id,plan:title,type:'动态工单',cycle:'临时',source:'项目内上报',action:action,network:input.network,plate:vehicle.plate,vehicle:'项目车辆',partName:part||'未填写',description:description,reportedAt:at,reporter:actor.name,generatedAt:at,deadline:deadline.replace('T',' '),deadlineAt:deadline?deadline+':00+08:00':'',status:'pending',ownerId:'',executor:'—',answers:{},attachments:{},repairs:{},materials:[],reportMedia:media,systems:[{name:'动态运维',items:[{id:itemId,sourceNo:1,part:itemPart,name:effectiveAction+itemPart,actionType:effectiveAction,checkMode:'manual',route:'动态运维',standard:'完成处置后确认部件安装和功能正常',tools:[]}]}]};
+      if(sourceTaskId){order.sourceTaskId=sourceTaskId;order.sourceItemId=sourceItemId;}
+      var job=function(){checkSource();var saved=read();saved[id]=order;write(saved);return order;};
+      return navigator.locks?await navigator.locks.request('maintenance-dynamic-create',job):job();
+    }catch(error){
+      for(var n=0;n<uploaded.length;n++){try{await mediaStore('delete',uploaded[n]);}catch(ignore){}}
+      throw error;
+    }
+  }
   function items(t) { return t.systems.reduce(function(a,s){return a.concat(s.items.map(function(x){return Object.assign({system:s.name},x);}));},[]); }
   function checkMode(x) { return x && (x.checkMode === 'self' || x.checkMode === 'control') ? x.checkMode : 'manual'; }
   function isExecutionItem(x) { return !!(x && x.actionType && x.actionType !== '检查'); }
@@ -75,14 +120,14 @@
   function humanResult(t,x) { return !!(t.answers[x.id]&&t.answers[x.id].result); }
   function vehicleIssue(t,x) { if(checkMode(x)!=='self')return null;var sr=selfResult(t,x);if(!sr)return 'unreturned';if(sr.status==='unreturned'||sr.result==='unreturned')return 'unreturned';if(sr.result==='abnormal')return 'abnormal';return null; }
   function hasIssueRecord(t,x){var h=(t.issueHandling||{})[x.id];return !!((t.repairs||{})[x.id]||h&&(h.status||(h.history||[]).length));}
-  function batchEligible(t,x) { if(humanResult(t,x)||hasIssueRecord(t,x)||x.critical||needsIndividual(x))return false;if(checkMode(x)!=='manual')return false;return true; }
+  function batchEligible(t,x) { if(humanResult(t,x)||hasIssueRecord(t,x)||needsIndividual(x))return false;if(checkMode(x)!=='manual')return false;return true; }
   function controlItems(t) { return items(t).filter(controlCapable); }
   function controlSummary(t) { var list=controlItems(t),answers=t.answers||{},confirmed=list.filter(function(x){return humanResult(t,x);}),normal=confirmed.filter(function(x){return answers[x.id].result==='normal';}).length,abnormal=confirmed.filter(function(x){return answers[x.id].result==='abnormal';}).length,unknown=confirmed.filter(function(x){return answers[x.id].result==='unknown';}).length,pending=list.length-confirmed.length;return {list:list,total:list.length,confirmed:confirmed.length,normal:normal,abnormal:abnormal,unknown:unknown,pending:pending,status:!list.length?'none':!confirmed.length?'idle':pending?'running':'completed'}; }
   function controlBatchEligible(t,x) { return !humanResult(t,x)&&!hasIssueRecord(t,x)&&!needsIndividual(x); }
   function latestControlBatch(t) { var list=(t.batchConfirmations||[]).filter(function(b){return b.scope==='control'&&b.status==='active';});return list.length?list[list.length-1]:null; }
   function selfSummary(t) { var list=items(t),res=(t.selfTest&&t.selfTest.results)||{},status=(t.selfTest&&t.selfTest.status)||'idle',done=['completed','failed','partial'].indexOf(status)>-1,pure=list.filter(function(x){return checkMode(x)==='self';}),all=pure,returned=all.filter(function(x){return !!res[x.id];}).length,passed=all.filter(function(x){return res[x.id]&&res[x.id].result==='normal'&&res[x.id].status!=='unreturned';}).length,abnormal=all.filter(function(x){return res[x.id]&&res[x.id].result==='abnormal';}).length,unreturned=done?all.filter(function(x){return !res[x.id]||res[x.id].status==='unreturned'||res[x.id].result==='unreturned';}).length:0;return {pure:pure.length,total:all.length,returned:returned,passed:passed,abnormal:abnormal,unreturned:unreturned,status:status}; }
   function zonesUnlocked(t) { var s=selfSummary(t);return !s.total||['completed','failed','partial'].indexOf(s.status)>-1; }
-  function flowSummary(t) { var list=items(t),zones=zoneList(t),answers=t.answers||{},self=selfSummary(t),control=controlSummary(t),abnormal=list.filter(function(x){return answers[x.id]&&answers[x.id].result==='abnormal';}).length,done=list.filter(function(x){return (answers[x.id]&&answers[x.id].result)||autoDone(t,x);}).length,zonePending=zones.filter(function(x){return !humanResult(t,x);});return {total:list.length,done:done,pending:list.length-done,abnormal:abnormal,self:self,control:control,zoneTotal:zones.length,zoneDone:zones.length-zonePending.length,zonePending:zonePending.length,batchPending:zonePending.filter(function(x){return batchEligible(t,x);}).length,individualPending:zonePending.filter(function(x){return !batchEligible(t,x);}).length,criticalPending:zonePending.filter(function(x){return !!x.critical;}).length,controlPending:control.pending,zonesUnlocked:zonesUnlocked(t)}; }
+  function flowSummary(t) { var list=items(t),zones=zoneList(t),answers=t.answers||{},self=selfSummary(t),control=controlSummary(t),abnormal=list.filter(function(x){return answers[x.id]&&answers[x.id].result==='abnormal';}).length,done=list.filter(function(x){return (answers[x.id]&&answers[x.id].result)||autoDone(t,x);}).length,zonePending=zones.filter(function(x){return !humanResult(t,x);});return {total:list.length,done:done,pending:list.length-done,abnormal:abnormal,self:self,control:control,zoneTotal:zones.length,zoneDone:zones.length-zonePending.length,zonePending:zonePending.length,batchPending:zonePending.filter(function(x){return batchEligible(t,x);}).length,individualPending:zonePending.filter(function(x){return !batchEligible(t,x);}).length,controlPending:control.pending,zonesUnlocked:zonesUnlocked(t)}; }
   // 人工检查的应检总量：人工项 + 尚未确认的自检未返回项；自检异常已在当前页直接处置，不再转入人工分区。
   function manualDemand(t){var unlocked=zonesUnlocked(t);return items(t).filter(function(x){var mode=checkMode(x);if(mode==='manual')return true;if(mode==='self')return unlocked&&!!vehicleIssue(t,x)&&!(t.answers[x.id]&&t.answers[x.id].result);return false;});}
   function manualSummary(t){var list=manualDemand(t),done=list.filter(function(x){return humanResult(t,x);}).length;return {total:list.length,done:done,pending:list.length-done};}
@@ -113,6 +158,24 @@
     if(t.status==='running')return 'running';
     return 'pending';
   }
+  // 动态工单卡片名称：动作类型-零部件名称；未填写动作时按标题生成规则记为处置，检查项动作仅作为历史数据的补充来源。
+  function dynamicActionName(t) {
+    if(!t)return '动态运维工单';
+    var action=String(t.action||'').trim();
+    if(!action&&!('action' in t)){
+      var items=t.systems&&t.systems[0]&&t.systems[0].items;
+      action=(items&&items[0]&&items[0].actionType)||(t.materials&&t.materials[0]&&t.materials[0].actionType)||'';
+      if(!action&&t.title){var match=String(t.title).match(/^(更换|调整|加注|清理|清洗|标定|检查)/);if(match)action=match[1];}
+    }
+    var part=t.partName&&t.partName!=='未填写'?t.partName:'';
+    if(!action&&!part)return t.title||t.plan||'动态运维工单';
+    return (action||'处置')+'-'+(part||'待确认部件');
+  }
+  // 卡片截止时间只保留月日与时分，避免第二行挤压描述和按钮。
+  function shortDeadline(value) {
+    var text=String(value||'');
+    return /^\d{4}-\d{2}-\d{2}/.test(text)?text.slice(5):text;
+  }
   function taskTools(t) {
     var seen={},list=[],fallback=window.MAINTENANCE_TOOL_MAP||{};
     (t&&t.systems||[]).forEach(function(s){
@@ -142,6 +205,58 @@
       t.scanned=true;t.scannedAt=stamp();t.scanSource=scanInfo&&scanInfo.source||'vehicle';t.scanNetwork=scanInfo&&scanInfo.network||t.network||'';t.scanDistance=scanInfo&&scanInfo.distance!=null?scanInfo.distance:null;t.scanVerifiedAt=scanInfo&&scanInfo.atText||'';
     });
   }
+  // 动态运维简化详情：保留扫码开始，完成与报修只处理工单本身，不进入日常维护检查流程。
+  function dynamicItemId(t) { var list=items(t);return list.length?list[0].id:''; }
+  function dynamicRepair(t) { var itemId=dynamicItemId(t);return itemId&&t.repairs?t.repairs[itemId]||null:null; }
+  function assertDynamicOwner(t) {
+    if(t.workOrderType!=='dynamic')throw new Error('该操作仅适用于动态运维工单');
+    if(finished(t))throw new Error('工单已结束，当前仅支持查看');
+    if(!t.ownerId)throw new Error('请先开始工单');
+    if(t.ownerId!==actor.id)throw new Error('工单由其他人员执行，当前仅支持查看');
+  }
+  async function completeDynamic(id,remark) {
+    if(!['project-manager','safety-officer'].includes(role))throw new Error('当前角色无权完成动态运维工单');
+    return transact(id,function(t){
+      assertDynamicOwner(t);
+      var at=stamp(),note=String(remark||'').trim();
+      if(note.length>200)throw new Error('完成说明最多200字');
+      t.status=t.status==='overdue'?'late-completed':'completed';
+      t.completedAt=at;t.completedBy=actor.name;t.completionRemark=note;t.savedAt=at;
+    });
+  }
+  async function repairDynamic(id,input) {
+    if(!['project-manager','safety-officer'].includes(role))throw new Error('当前角色无权发起报修');
+    var description=String(input&&input.description||'').trim(),files=Array.isArray(input&&input.files)?input.files:[];
+    if(!description)throw new Error('请填写问题描述');
+    if(description.length>500)throw new Error('问题描述最多500字');
+    if(files.length>6)throw new Error('现场材料最多6份');
+    var media=[],uploaded=[];
+    try{
+      for(var i=0;i<files.length;i++){
+        var picked=files[i],file=String(picked&&picked.type||'').indexOf('video/')===0?picked:asImage(picked);
+        if(!file)throw new Error('请选择图片或视频作为现场材料');
+        var key=id+'-dynamic-repair-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+        await mediaStore('put',key,file);uploaded.push(key);
+        media.push({key:key,type:file.type||'image/jpeg',name:file.name||'现场材料'});
+      }
+      var result=await transact(id,function(t){
+        assertDynamicOwner(t);
+        var itemId=dynamicItemId(t);if(!itemId)throw new Error('工单处置项不存在');
+        var existing=dynamicRepair(t);
+        if(existing&&!['cancelled','not-fixed'].includes(existing.status))throw new Error('该工单已有报修单 '+existing.no+'，请勿重复报修');
+        t.repairs=t.repairs||{};
+        var now=stamp();
+        t.repairs[itemId]={no:'BX-'+Date.now(),description:description,createdAt:now,vehicle:t.network,taskId:id,status:'submitted',reporter:actor.name,source:'dynamic',media:media,mediaKeys:media.map(function(f){return f.key;})};
+        // 动态工单发起报修即结束：转已完成，逾期单转逾期完成，后续由售后处理。
+        t.status=t.status==='overdue'?'late-completed':'completed';
+        t.completedAt=now;t.completedBy=actor.name;t.endedByRepair=true;t.savedAt=now;
+      });
+      return result;
+    }catch(error){
+      for(var n=0;n<uploaded.length;n++){try{await mediaStore('delete',uploaded[n]);}catch(ignore){}}
+      throw error;
+    }
+  }
   function owns(t) { return !finished(t)&&t.ownerId===actor.id; }
   function editable(t) { return owns(t)&&t.scanned; }
   function stamp() { return new Date().toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'}).slice(0,16); }
@@ -157,9 +272,56 @@
   function handling(t,itemId){return (t.issueHandling||{})[itemId]||{};}
   function activeRepair(t,itemId){var r=t.repairs[itemId];return r&&!['cancelled','not-fixed'].includes(r.status);}
   function issueStatus(t,itemId){return handling(t,itemId).status==='resolved'?'resolved':activeRepair(t,itemId)?'reported':'pending';}
-  function canHandle(t){return ['project-manager','safety-officer'].includes(role)&&t.projectId===project.id&&t.scanned&&['running','overdue','completed','late-completed'].includes(t.status);}
+  // 列表行统一口径：异常项恢复到标准后，行内以单一「异常已恢复」状态展示，与车辆自检行一致。
+  function recoveredIssue(t,x){return !!(t.answers[x.id]&&t.answers[x.id].result==='abnormal')&&issueStatus(t,x.id)==='resolved';}
+  function canHandle(t){return ['project-manager','safety-officer'].includes(role)&&t.projectId===project.id&&t.scanned&&(t.workOrderType!=='dynamic'||t.ownerId===actor.id&&!finished(t))&&['running','overdue','completed','late-completed'].includes(t.status);}
   function issuesUrl(){return 'maintenance-issues.html?role='+encodeURIComponent(role);}
-  window.MaintenanceTasks={all:all,get:get,startTask:startTask,anomalies:anomalies,issueCounts:issueCounts,handling:handling,issueStatus:issueStatus,canHandle:canHandle,actor:actor,role:role,esc:esc,icon:icon,labels:ISSUE_LABELS,key:KEY,detailUrl:detailUrl,todayUrl:todayUrl,scanUrl:scanUrl,todayKey:todayKey,inToday:inToday,isMineTask:isMineTask,taskKind:taskKind,taskTools:taskTools,taskMaterials:taskMaterials};
+  // 五类状态机的报修附加标签：存在任意报修单即展示，包含历史、已取消与未修复单据。
+  function anyRepair(t,itemId){return !!((t.repairs||{})[itemId]||((t.repairHistory||{})[itemId]||[]).length);}
+  function workRecordState(t,x,record){
+    var selfCheck=checkMode(x)==='self'&&record.recovered===null;
+    return selfCheck?'作业已完成，待单项复检':(record.completion==='completed'?'已完成':'未完成')+(record.recovered===true?' · 已恢复标准':record.recovered===false?' · 未恢复标准':'');
+  }
+  // 过程记录：作业事实只取 workRecords，处置日志中的“保存作业记录”仅作状态留痕，不重复进入时间线。
+  function disposalRecords(t,x){
+    var list=[],h=handling(t,x.id),repairs=[].concat((t.repairHistory||{})[x.id]||[],t.repairs[x.id]||[]),workRecords=(t.workRecords||{})[x.id]||[],linkedRepairs=[];
+    workRecords.forEach(function(record){
+      list.push({kind:'work',at:record.at||'',action:record.action||'',note:record.note||'',media:record.media||[],actor:record.actor||'',record:record});
+    });
+    (h.history||[]).forEach(function(log){
+      if(log.action==='保存作业记录'){
+        // 兼容仅有处置日志、未留作业记录的历史数据。
+        if(!workRecords.length&&log.measure)list.push({kind:'workLog',at:log.at||'',action:'保存作业记录',measure:log.measure,note:log.note||'',media:log.media||[],actor:log.actor||''});
+        return;
+      }
+      var kind=log.action==='发起报修'?'repair':log.action==='单项复检'?'recheck':'issue';
+      var linked=kind==='repair'?repairs.find(function(r){return String(log.note||'').indexOf(r.no+'：')===0;})||(repairs.length===1?repairs[0]:null):null;
+      if(linked){if(linkedRepairs.indexOf(linked.no)>-1)return;linkedRepairs.push(linked.no);}
+      list.push({kind:kind,at:log.at||'',action:log.action||'',measure:log.measure||'',note:log.note||'',media:log.media||[],actor:log.actor||'',repair:linked});
+    });
+    repairs.forEach(function(repair){if(linkedRepairs.indexOf(repair.no)<0)list.push({kind:'repair',at:repair.createdAt||'',action:'发起报修',note:repair.description||'',actor:repair.reporter||'',repair:repair});});
+    if(!list.length&&(h.note||h.measure))list.push({kind:'issue',at:h.updatedAt||'',action:'处置记录',measure:h.measure||'',note:h.note||'',actor:h.handler||''});
+    // 仅展示从当前检查项成功上报的事实，动态工单的后续状态和流程不回流。
+    dynamicAll().filter(function(order){return order.sourceTaskId===t.id&&order.sourceItemId===x.id;}).forEach(function(order){
+      list.push({kind:'dynamic',at:order.reportedAt||order.generatedAt||'',note:order.description||'',actor:order.reporter||'',order:order});
+    });
+    // 时间精度为分钟；同一时间内优先展示后追加的记录。
+    list.reverse().sort(function(a,b){return String(b.at).localeCompare(String(a.at));});
+    return list;
+  }
+  // 异常最新进展与过程记录条数：任务详情异常处置与日常维护异常项列表共用同一口径。
+  function issueProgressData(t,x){
+    var records=disposalRecords(t,x),latest=records[0],summary='';
+    if(latest){
+      if(latest.kind==='work')summary=(latest.action||'维护作业')+' · '+workRecordState(t,x,latest.record);
+      else if(latest.kind==='workLog')summary=[latest.measure||'维护作业',latest.note].filter(Boolean).join(' · ');
+      else if(latest.kind==='repair')summary=['已发起报修',latest.repair&&latest.repair.no,latest.note].filter(Boolean).join(' · ');
+      else if(latest.kind==='dynamic')summary=['已上报动态运维',latest.order&&(latest.order.orderNo||latest.order.id),latest.note].filter(Boolean).join(' · ');
+      else summary=[latest.action||'处置记录',latest.measure,latest.note].filter(Boolean).join(' · ');
+    }
+    return {latest:latest,summary:summary,at:latest&&latest.at||'',count:records.length};
+  }
+  window.MaintenanceTasks={all:all,dynamicAll:dynamicAll,createDynamic:createDynamic,get:get,startTask:startTask,completeDynamic:completeDynamic,repairDynamic:repairDynamic,dynamicRepair:dynamicRepair,mediaStore:mediaStore,anomalies:anomalies,issueCounts:issueCounts,handling:handling,issueStatus:issueStatus,issueProgressData:issueProgressData,canHandle:canHandle,repairReported:anyRepair,actor:actor,role:role,esc:esc,icon:icon,labels:ISSUE_LABELS,key:KEY,detailUrl:detailUrl,todayUrl:todayUrl,scanUrl:scanUrl,todayKey:todayKey,inToday:inToday,isMineTask:isMineTask,taskKind:taskKind,taskTools:taskTools,taskMaterials:taskMaterials,dynamicActionName:dynamicActionName,shortDeadline:shortDeadline};
   function capsule(title,back) { TopCapsule.mount(document.getElementById('capsule'),{title:title,back:back,onExit:back}); }
   // 同源多窗口演示锁。正式系统需要服务端原子领取与权限校验。
   async function transact(id,mutator) {
@@ -209,7 +371,7 @@
   function detailInit() {
     var id=params.get('id')||DATA[0].id,task=get(id),root=document.getElementById('detailRoot'),bar=document.getElementById('actionBar'),layer=document.getElementById('dialogLayer'),objectUrls=[],lastFocus,dialogCleanup=null;
     var standalone=document.body.dataset.page==='issue-detail',focusItem=params.get('item');
-    var activeTab=params.get('tab')==='issues'?'issues':'work',filter='all',query='',tabScroll={work:0,issues:0,info:0},issueFilter='pending',verification=null;
+    var activeTab=params.get('tab')==='issues'?'issues':'work',filter='all',query='',tabScroll={work:0,issues:0,info:0},issueFilter='abnormal',verification=null;
     var activeStage='',activeSection='',activeZone='',manualEntered=false,selfFilter='all',controlFilter='all',expanded={self:true,control:true,manual:true,summary:false},selfRunning=false,selfCheckingId='',recheckingId='',pagerAnim='',scrollAfterRender='',stageInitialized=false,suppressUntil=0,swipe={active:false,lock:null,x:0,y:0,card:null,pointerId:null};
     var restoreState=null;
     function stageKey(){return 'kuwash-maintenance-stage-'+id;}
@@ -254,8 +416,13 @@
     function readVerification(){return window.MaintenanceScanSession?window.MaintenanceScanSession.readVerification(id):null;}
     function clearVerification(){if(window.MaintenanceScanSession)window.MaintenanceScanSession.clearVerification(id);}
     function vehicleTasksUrl(){var loc=params.get('loc');return 'maintenance-vehicle-tasks.html?network='+encodeURIComponent(params.get('network')||(task&&task.network)||'')+'&role='+encodeURIComponent(role)+(loc?'&loc='+encodeURIComponent(loc):'');}
-    function detailBack(){return standalone?issuesUrl():params.get('from')==='today'?todayUrl():params.get('from')==='scan'?vehicleTasksUrl():params.get('from')==='issues'?issuesUrl():listUrl();}
-    capsule(standalone?'日常维护异常详情':'日常维护任务详情',function(){location.href=detailBack();});
+    function dynamicOrdersUrl(){return 'maintenance-dynamic-orders.html?role='+encodeURIComponent(role);}
+    function detailBack(){
+      var returnUrl=params.get('returnUrl');
+      if(returnUrl){try{var target=new URL(returnUrl,location.href);if(target.origin===location.origin&&/\/maintenance-(today|vehicle-tasks|dynamic-orders)\.html$/.test(target.pathname)){if(target.pathname.endsWith('/maintenance-today.html'))target.searchParams.set('restore','1');return target.href;}}catch(e){}}
+      return standalone?issuesUrl():params.get('from')==='today'?todayUrl():task&&task.workOrderType==='dynamic'?dynamicOrdersUrl():params.get('from')==='scan'?vehicleTasksUrl():params.get('from')==='issues'?issuesUrl():listUrl();
+    }
+    capsule(standalone?'日常维护异常详情':task&&task.workOrderType==='dynamic'?'动态运维工单详情':'日常维护任务详情',function(){location.href=detailBack();});
     if(!task||task.projectId!==project.id){root.innerHTML='<div class="empty">'+icon('empty')+'<p>任务不存在或不属于当前项目</p><a href="'+detailBack()+'">返回任务列表</a></div>';bar.hidden=true;return;}
     function info(k,v){return '<div class="info-row"><span>'+k+'</span><span>'+esc(v||'—')+'</span></div>';}
     function assertOwner(t,scan){if(!owns(t))throw new Error(finished(t)?'任务已结束，无法修改':'任务由其他人员执行，当前仅支持查看');if(scan&&!t.scanned)throw new Error('请先扫码确认目标车辆');}
@@ -266,6 +433,7 @@
     }
     function unresolved(t){return anomalies(t).filter(function(x){return issueStatus(t,x.id)!=='resolved';}).length;}
     function assertHandling(t,itemId){
+      if(t.workOrderType==='dynamic'&&t.ownerId!==actor.id)throw new Error('工单由其他人员执行，当前仅支持查看');
       if(!canHandle(t))throw new Error('仅当前项目的项目经理、应急运维员可在车辆核验后处理有效任务异常');
       if(!t.answers[itemId]||t.answers[itemId].result!=='abnormal')throw new Error('该检查项已不是异常，请刷新后重试');
       if(issueStatus(t,itemId)==='resolved')throw new Error('该异常已恢复正常，请勿重复处理');
@@ -304,7 +472,14 @@
         if(!fresh.length)throw new Error('本区可确认项已变化，请刷新后重试');
         batch.itemIds=fresh.map(function(x){return x.id;});
         batch.results=fresh.map(function(x){return {itemId:x.id,actionType:x.actionType||'检查',result:batchResult(x)};});
-        fresh.forEach(function(x){var result=batchResult(x),answer=Object.assign({},t.answers[x.id]||{},{result:result,resultSource:'batch',batchId:batch.id,confirmedBy:actor.name,confirmedAt:confirmedAt});if(isExecutionItem(x))answer.executionStatus='completed';t.answers[x.id]=answer;});
+        fresh.forEach(function(x){
+          var result=batchResult(x),answer=Object.assign({},t.answers[x.id]||{},{result:result,resultSource:'batch',batchId:batch.id,confirmedBy:actor.name,confirmedAt:confirmedAt});
+          if(isExecutionItem(x))answer.executionStatus='completed';
+          t.answers[x.id]=answer;
+          // 批量完成同样写入过程记录，撤销时按 batchId 一并撤回。
+          t.workRecords=t.workRecords||{};
+          (t.workRecords[x.id]||(t.workRecords[x.id]=[])).push({action:isExecutionItem(x)?x.actionType:'检查',completion:'completed',note:'批量确认完成',reason:'',media:[],source:'批量确认',actor:actor.name,at:confirmedAt,batchId:batch.id,recovered:null});
+        });
         (t.batchConfirmations||(t.batchConfirmations=[])).push(batch);t.savedAt=confirmedAt;
       });
       task=get(id);
@@ -321,10 +496,18 @@
         var at=stamp(),answer=Object.assign({},t.answers[itemId]||{},{result:'normal',executionStatus:'completed',resultSource:'manual',resultAt:at,confirmedBy:actor.name,confirmedAt:at});
         delete answer.batchId;
         t.answers[itemId]=answer;
-        t.workRecords=t.workRecords||{};(t.workRecords[itemId]||(t.workRecords[itemId]=[])).push({action:current.actionType,completion:'completed',note:'按维护标准完成作业',reason:'',media:[],source:'周期计划',actor:actor.name,at:at,recovered:null});
+        t.workRecords=t.workRecords||{};(t.workRecords[itemId]||(t.workRecords[itemId]=[])).push({action:current.actionType,completion:'completed',note:'按维护标准完成作业',reason:'',media:[],source:t.workOrderType==='dynamic'?'动态运维':'周期计划',actor:actor.name,at:at,recovered:null});
         t.savedAt=at;
       },true);
       render();toast(executionLabel(x.actionType)+'，已记录执行结果');
+    }
+    // 撤销批量完成时同步撤回该批次补写的过程记录。
+    function dropBatchRecords(t,batchId){
+      Object.keys(t.workRecords||{}).forEach(function(itemId){
+        var list=t.workRecords[itemId];if(!list||!list.length)return;
+        var kept=list.filter(function(record){return record.batchId!==batchId;});
+        if(kept.length)t.workRecords[itemId]=kept;else delete t.workRecords[itemId];
+      });
     }
     async function undoBatch(batchId) {
       if(!editable(task))throw new Error('任务当前不可撤销');
@@ -333,6 +516,7 @@
         var batch=(t.batchConfirmations||[]).find(function(b){return b.id===batchId&&b.status==='active';});
         if(!batch)throw new Error('该批次已撤销或不存在');
         batch.itemIds.forEach(function(itemId){var a=t.answers[itemId];if(a&&a.batchId===batchId&&(a.result==='normal'||a.result==='completed'))delete t.answers[itemId];});
+        dropBatchRecords(t,batchId);
         batch.status='undone';batch.undoneAt=stamp();batch.undoneBy=actor.name;t.savedAt=batch.undoneAt;
       });
       if(zone){activeZone=zone;activeSection='manual';activeStage='manual';expanded.manual=true;}saveStage();render();toast('已撤销本次批量完成，相关项目恢复待处理');
@@ -349,7 +533,12 @@
         var fresh=controlItems(t).filter(function(x){return controlBatchEligible(t,x);});
         if(!fresh.length)throw new Error('控车检查项已变化，请刷新后重试');
         batch.itemIds=fresh.map(function(x){return x.id;});
-        fresh.forEach(function(x){t.answers[x.id]=Object.assign({},t.answers[x.id]||{},{result:'normal',resultSource:'control-batch',batchId:batch.id,confirmedBy:actor.name,confirmedAt:confirmedAt});});
+        fresh.forEach(function(x){
+          t.answers[x.id]=Object.assign({},t.answers[x.id]||{},{result:'normal',resultSource:'control-batch',batchId:batch.id,confirmedBy:actor.name,confirmedAt:confirmedAt});
+          // 批量完成同样写入过程记录，撤销时按 batchId 一并撤回。
+          t.workRecords=t.workRecords||{};
+          (t.workRecords[x.id]||(t.workRecords[x.id]=[])).push({action:isExecutionItem(x)?x.actionType:'检查',completion:'completed',note:'批量确认完成',reason:'',media:[],source:'批量确认',actor:actor.name,at:confirmedAt,batchId:batch.id,recovered:null});
+        });
         (t.batchConfirmations||(t.batchConfirmations=[])).push(batch);t.savedAt=confirmedAt;
       });
       task=get(id);controlFilter='all';render();
@@ -361,6 +550,7 @@
         var batch=(t.batchConfirmations||[]).find(function(b){return b.id===batchId&&b.scope==='control'&&b.status==='active';});
         if(!batch)throw new Error('该批次已撤销或不存在');
         batch.itemIds.forEach(function(itemId){var a=t.answers[itemId];if(a&&a.batchId===batchId&&a.result==='normal')delete t.answers[itemId];});
+        dropBatchRecords(t,batchId);
         batch.status='undone';batch.undoneAt=stamp();batch.undoneBy=actor.name;t.savedAt=batch.undoneAt;
       });
       task=get(id);render();toast('已撤销控车批量完成，相关检查项恢复待确认');
@@ -380,46 +570,51 @@
       var nodes=(scope||root).querySelectorAll('[data-media-key]');
       for(var i=0;i<nodes.length;i++){var node=nodes[i];try{var file=await mediaStore('get',node.dataset.mediaKey);if(!node.isConnected)continue;if(file){var url=URL.createObjectURL(file);objectUrls.push(url);node.src=url;}else{node.parentElement.classList.add('media-missing');node.parentElement.setAttribute('title','附件不可用，请重新拍摄');}}catch(e){node.parentElement.setAttribute('title',e.message);}}
     }
-    function rowState(t,x) {
-      var a=t.answers[x.id]||{},mode=checkMode(x),issue=vehicleIssue(t,x);
-      if(a.result==='normal'||a.result==='completed')return {key:isExecutionItem(x)?'completed':'normal',label:isExecutionItem(x)?executionLabel(x.actionType):(a.resultSource==='vehicle'?'正常 · 车辆':'正常')};
+    // 五类状态机：待完成、正常、已完成、待定、异常、异常已恢复。
+    // 主状态只由检查结果、执行状态与恢复确认决定；报修单作为独立附加标签。
+    function itemState(t,x) {
+      var a=t.answers[x.id]||{},mode=checkMode(x),sr=selfResult(t,x),exe=isExecutionItem(x),aux=[];
+      var resolved=issueStatus(t,x.id)==='resolved';
+      if(mode==='self'){
+        var unreturned=!!(sr&&(sr.status==='unreturned'||sr.result==='unreturned'));
+        if(unreturned)aux.push('车端未返回');
+        if(sr&&sr.result==='abnormal'){
+          aux.push('车端异常');
+          if(a.result==='normal')return {key:'recovered',label:'异常已恢复',aux:aux};
+          if(a.result==='unknown')return {key:'unknown',label:'待定',aux:aux};
+          if(hasRecheckPassed(t,x))return {key:'recovered',label:'异常已恢复',aux:aux};
+          var rc=latestRecheck(t,x);
+          if(rc&&rc.result==='abnormal')aux.push('复检未通过');
+          if(rc&&rc.result==='unreturned')aux.push('复检未返回');
+          return {key:'abnormal',label:'异常',aux:aux};
+        }
+        if(unreturned&&!a.result)return {key:'pending',label:'待完成',aux:aux};
+        if(sr&&sr.result==='normal'&&!a.result)return {key:'normal',label:'正常',aux:aux};
+      }
       if(a.result==='abnormal'){
-        if(isExecutionItem(x)&&a.executionStatus==='unable')return {key:'abnormal',label:executionUnableLabel(x.actionType)};
-        return {key:'abnormal',label:isExecutionItem(x)?executionLabel(x.actionType)+' · 异常':'异常'};
+        if(exe&&a.executionStatus==='unable')return {key:'abnormal',label:'异常',aux:aux};
+        if(resolved||hasRecheckPassed(t,x))return {key:'recovered',label:'异常已恢复',aux:aux};
+        return {key:'abnormal',label:'异常',aux:aux};
       }
-      if(a.result==='unknown')return {key:'unknown',label:'待定'};
-      if(issue)return {key:'vehicle',label:issue==='unreturned'?'车端未返回':'车端异常',vehicle:issue};
-      if(mode==='control')return {key:'pending',label:'待确认'};
-      return {key:'pending',label:isExecutionItem(x)?executionPendingLabel(x.actionType):'待检查'};
+      if(a.result==='unknown')return {key:'unknown',label:'待定',aux:aux};
+      if(a.result==='normal'||a.result==='completed'){
+        if(exe&&a.executionStatus==='completed')return {key:'completed',label:'已完成',aux:aux};
+        return {key:'normal',label:'正常',aux:aux};
+      }
+      return {key:'pending',label:'待完成',aux:aux};
     }
-    function resultFilter(state) { return state.key==='pending'||state.key==='confirm'||state.key==='vehicle'?'pending':state.key; }
-    function selfRowState(t,x){
-      var sr=selfResult(t,x),st=(t.selfTest&&t.selfTest.status)||'idle',answer=t.answers[x.id];
-      if(recheckingId===x.id)return {key:'checking',label:'复检中',sub:''};
-      if(selfCheckingId===x.id)return {key:'checking',label:'检测中',sub:''};
-      if(sr&&sr.result==='abnormal'&&answer&&answer.result==='abnormal'&&hasRecheckPassed(t,x))return {key:'recovered',label:'异常已恢复',sub:''};
-      if(!sr)return st==='idle'||st==='running'?{key:'pending',label:'待检测',sub:''}:{key:'unreturned',label:'未返回',sub:''};
-      if(sr.status==='unreturned'||sr.result==='unreturned'){
-        if(answer&&answer.result)return {key:answer.result,label:'已确认 · '+(answer.result==='normal'?'正常':answer.result==='abnormal'?'异常':'待定'),sub:'未返回'};
-        return {key:'unreturned',label:'未返回',sub:''};
-      }
-      if(sr.result==='abnormal'){
-        if(answer&&answer.result==='normal')return {key:'normal',label:'已确认 · 正常',sub:'车端异常'};
-        if(answer&&answer.result==='unknown')return {key:'unknown',label:'已确认 · 待定',sub:'车端异常'};
-        var rc=latestRecheck(t,x);
-        if(rc&&rc.result==='abnormal')return {key:'abnormal',label:'异常',sub:'复检未通过'};
-        if(rc&&rc.result==='unreturned')return {key:'abnormal',label:'异常',sub:'复检未返回'};
-        return {key:'abnormal',label:'异常',sub:''};
-      }
-      return {key:'passed',label:'正常',sub:''};
+    function stateAuxHtml(state) {
+      return (state.aux||[]).map(function(tag){return '<span class="check-route '+(tag==='车端未返回'?'warn':'danger')+'">'+esc(tag)+'</span>';}).join('');
     }
+    function rowState(t,x) { return itemState(t,x); }
+    function resultFilter(state) { return state.key; }
+    function selfRowState(t,x) { return itemState(t,x); }
     function searchText(x){return [x.part,x.name,x.standard,x.method,x.system,zoneOf(x)].join(' ').toLowerCase();}
     function matchesFilter(t,x){
       var q=query.trim().toLowerCase();if(q&&searchText(x).indexOf(q)<0)return false;
       var a=t.answers[x.id]||{};
       if(filter==='pending')return !a.result;
       if(filter==='abnormal')return a.result==='abnormal'||(!a.result&&vehicleIssue(t,x)==='abnormal');
-      if(filter==='critical')return !!x.critical&&!a.result;
       return true;
     }
     function filterActive(){return filter!=='all'||!!query.trim();}
@@ -427,39 +622,12 @@
       var mode=checkMode(x);
       // 检查方式统一以徽标呈现，人工检查同样展示，三类检查项详情保持一致。
       var html='<span class="action-type-badge action-type-'+actionClass(x.actionType)+'">'+esc(x.actionType||'检查')+'</span><span class="check-mode-badge '+mode+'">'+modeLabel(mode)+'</span>';
-      if(x.critical)html+='<span class="check-critical">关键项</span>';
       if(mode==='self'&&self&&(self.status==='unreturned'||self.result==='unreturned'))html+='<span class="check-route danger">车端未返回</span>';
       return html;
     }
+    // 五类状态机下，未处理与恢复状态由主状态表达；仅有报修单时追加「已报修」标签。
     function handlingBadge(t,x) {
-      if(!(t.answers[x.id]&&t.answers[x.id].result==='abnormal'))return '';
-      var label,cls;
-      if(checkMode(x)==='self'){
-        if(hasRecheckPassed(t,x)){label='已恢复正常';cls='resolved';}
-        else{var rec=workRecord(t,x.id);if(rec&&rec.action){label=executionLabel(rec.action);cls='handled';}else if(activeRepair(t,x.id)){label='已报修';cls='reported';}else{label='未处理';cls='pending';}}
-      }else{var status=issueStatus(t,x.id);label=ISSUE_LABELS[status];cls=status;}
-      return '<span class="issue-status '+cls+' item-handling" aria-label="处理状态：'+label+'">'+label+'</span>';
-    }
-    function workRecordState(t,x,record){
-      var selfCheck=checkMode(x)==='self'&&record.recovered===null;
-      return selfCheck?(hasRecheckPassed(t,x)?'异常已恢复':'异常未恢复，待单项复检'):(record.completion==='completed'?'已完成':'未完成')+(record.recovered===true?' · 已恢复标准':record.recovered===false?' · 未恢复标准':'');
-    }
-    function disposalRecords(t,x){
-      var list=[],h=handling(t,x.id),repair=t.repairs[x.id],workRecords=(t.workRecords||{})[x.id]||[],matched={},repairLogIndex=-1;
-      workRecords.forEach(function(record){
-        matched[(record.at||'')+'|'+(record.action||'')]=true;
-        list.push({kind:'work',at:record.at||'',action:record.action||'',note:record.note||'',media:record.media||[],actor:record.actor||'',record:record});
-      });
-      (h.history||[]).forEach(function(log,index){
-        if(log.action==='发起报修')repairLogIndex=index;
-        if(log.action==='保存作业记录'&&matched[(log.at||'')+'|'+(log.measure||'')])return;
-        var kind=log.action==='发起报修'?'repair':log.action==='单项复检'?'recheck':log.action==='保存作业记录'?'workLog':'issue';
-        list.push({kind:kind,at:log.at||'',action:log.action||'',measure:log.measure||'',note:log.note||'',media:log.media||[],actor:log.actor||'',repair:kind==='repair'&&index===repairLogIndex?repair:null});
-      });
-      if(repair&&repairLogIndex<0)list.push({kind:'repair',at:repair.createdAt||'',action:'发起报修',note:repair.description||'',actor:repair.reporter||'',repair:repair});
-      if(!list.length&&(h.note||h.measure))list.push({kind:'issue',at:h.updatedAt||'',action:'处置记录',measure:h.measure||'',note:h.note||'',actor:h.handler||''});
-      list.sort(function(a,b){return String(b.at).localeCompare(String(a.at));});
-      return list;
+      return repairReported(t,x.id)?'<span class="issue-status reported item-handling" aria-label="报修状态：已报修">已报修</span>':'';
     }
     function disposalRecordHtml(t,x,rec){
       var tag='处置记录',cls='',head='',body='';
@@ -470,10 +638,18 @@
         if(rec.note)body+='<p>'+esc(rec.note)+'</p>';
         if(rec.kind==='work'&&rec.record.reason)body+='<p>未完成原因：'+esc(rec.record.reason)+'</p>';
         if(rec.kind==='work'&&rec.media.length)body+='<div class="issue-media-list">'+workMediaHtml(rec.media)+'</div>';
-      }else if(rec.kind==='repair'){
-        tag='报修';cls='repair';head=rec.repair?esc(rec.repair.no):esc(rec.action||'报修');
-        if(rec.note)body+='<p>'+esc(rec.note)+'</p>';
-        if(rec.repair)body+='<button type="button" class="issue-repair-link" data-view-repair>报修单 '+esc(rec.repair.no)+' · '+esc(repairStatusLabel(rec.repair.status))+' →</button>';
+      }else if(rec.kind==='repair'||rec.kind==='dynamic'){
+        var dynamic=rec.kind==='dynamic',report=dynamic?rec.order:rec.repair;
+        tag=dynamic?'动态运维':'故障报修';cls='repair';head=report?esc(dynamic?(report.orderNo||report.id):report.no):esc(rec.action||'报修');
+        // 标题已是报修单号，说明中去掉重复的“单号：”前缀。
+        var repairNote=rec.note||'';
+        if(!dynamic&&report&&repairNote.indexOf(report.no+'：')===0)repairNote=repairNote.slice(report.no.length+1);
+        if(repairNote)body+='<p>'+esc(repairNote)+'</p>';
+        if(report){
+          var reportFiles=dynamic?(report.reportMedia||[]):(report.media||(t.attachments[x.id]||[]).filter(function(f){return (report.mediaKeys||[]).indexOf(f.key)>-1;}));
+          if(reportFiles.length)body+='<div class="issue-media-list">'+reportFiles.map(function(f,index){var video=(f.type||'').startsWith('video/');return '<button type="button" class="issue-media" data-report-preview="'+esc(f.key)+'" data-report-kind="'+rec.kind+'" data-report-id="'+esc(dynamic?report.id:report.no)+'" aria-label="查看'+tag+'现场'+(video?'视频':'照片')+'">'+icon(video?'video':'camera')+'现场'+(video?'视频':'照片')+' '+(index+1)+'</button>';}).join('')+'</div>';
+          body+=dynamic?'<button type="button" class="issue-repair-link" data-view-dynamic="'+esc(report.id)+'" data-source-item="'+esc(x.id)+'">查看动态工单 →</button>':'<button type="button" class="issue-repair-link" data-view-repair="'+esc(report.no)+'">查看报修单 →</button>';
+        }
       }else{
         tag=rec.kind==='recheck'?'复检记录':'处置记录';cls=rec.kind==='recheck'?'recheck':'';
         head=esc(rec.action||'处置记录')+(rec.measure?' · '+esc(rec.measure):'');
@@ -481,20 +657,27 @@
       }
       return '<li class="disposal-record '+cls+'"><div class="disposal-record-head"><span class="disposal-tag '+cls+'">'+tag+'</span><strong>'+head+'</strong><small>'+esc(rec.actor||'—')+(rec.at?' · '+esc(rec.at):'')+'</small></div>'+body+'</li>';
     }
-    function disposalTimelineHtml(t,x){
-      var records=disposalRecords(t,x),disposal=issueDisposalMedia(t,x.id),html='<section class="disposal-records"><div class="disposal-records-head"><b>处置记录（'+records.length+'）</b></div>';
-      if(records.length)html+='<ol class="issue-timeline disposal-timeline">'+records.map(function(rec){return disposalRecordHtml(t,x,rec);}).join('')+'</ol>';
-      else html+='<div class="disposal-empty">尚无处置记录，填写作业记录或发起报修后将在这里展示。</div>';
+    function disposalTimelineHtml(t,x,compact){
+      var records=disposalRecords(t,x),disposal=issueDisposalMedia(t,x.id),html='<section class="disposal-records"><div class="disposal-records-head"><b>过程记录（'+records.length+'）</b></div>';
+      function timeline(list){return '<ol class="issue-timeline disposal-timeline" data-issue="'+esc(x.id)+'">'+list.map(function(rec){return disposalRecordHtml(t,x,rec);}).join('')+'</ol>';}
+      if(records.length){
+        html+=timeline(compact?records.slice(0,3):records);
+        if(compact&&records.length>3)html+='<details class="disposal-more"><summary>展开其余过程记录（'+(records.length-3)+'）</summary>'+timeline(records.slice(3))+'</details>';
+      }else html+='<div class="disposal-empty">尚无过程记录，填写作业记录、发起报修或上报动态运维后将在这里展示。</div>';
       if(disposal)html+='<div class="field-label">处置材料</div><div class="issue-media-list">'+disposal+'</div>';
       return html+'</section>';
     }
+    function issueProgressHtml(t,x){
+      var p=issueProgressData(t,x);
+      return '<div class="issue-progress">'+(p.latest?'<p class="issue-progress-summary"><span>最新进展：</span>'+esc(p.summary)+'</p>'+(p.at?'<time class="issue-progress-time">'+esc(p.at)+'</time>':''):'<p class="issue-progress-empty">暂无处置记录</p>')+'<button type="button" class="issue-detail-link" data-open-item="'+esc(x.id)+'" aria-label="查看'+esc(x.name)+'详情，过程记录'+p.count+'条"><span>过程记录 '+p.count+' 条</span><span>查看详情 <span aria-hidden="true">›</span></span></button></div>';
+    }
     function renderAbnormalBlock(t,x,a,can,readOnly) {
       var files=t.attachments[x.id]||[],html='<div class="abnormal-form">';
-      // 处置记录紧接检查结果；检查说明与现场材料在记录之后补充展示。
+      // 过程记录紧接检查结果；检查说明与现场材料在记录之后补充展示。
       html+=disposalTimelineHtml(t,x);
       if(a.remark)html+='<div class="read-result"><p>检查说明：'+esc(a.remark)+'</p></div>';
       if(files.length)html+='<div class="field-label">现场材料</div><div class="media-grid">'+files.map(function(f,n){var video=(f.type||'').startsWith('video/');return '<div class="media-tile"><button type="button" class="media-open" data-preview="'+n+'" aria-label="查看现场材料">'+(video?'<video muted playsinline preload="metadata" data-media-key="'+esc(f.key)+'"></video>':'<img alt="现场图片" data-media-key="'+esc(f.key)+'">')+'</button></div>';}).join('')+'</div>';
-      return html+renderRecheckBlock(t,x)+'</div>';
+      return html+'</div>';
     }
     function canRecheck(t,x){
       if(recheckingId||selfRunning||selfCheckingId===x.id)return false;
@@ -503,10 +686,6 @@
       if(!sr||sr.result!=='abnormal'||a.result!=='abnormal')return false;
       if(hasRecheckPassed(t,x)||!handledForRecheck(t,x))return false;
       return true;
-    }
-    function renderRecheckBlock(t,x){
-      if(checkMode(x)!=='self'||!canRecheck(t,x))return '';
-      return '<div class="recheck-block"><button type="button" class="issue-action emphasis recheck-action" data-self-recheck="'+x.id+'">重新自检</button></div>';
     }
     function showRecheckHistory(itemId){
       task=get(id);var x=items(task).find(function(item){return item.id===itemId;}),list=((task.selfTest&&task.selfTest.rechecks&&task.selfTest.rechecks[itemId])||[]).slice().reverse();
@@ -560,13 +739,13 @@
       return '';
     }
     function renderSelfRow(t,x) {
-      var state=selfRowState(t,x),subTag=state.sub?'<span class="check-route '+(state.sub==='未返回'?'warn':'danger')+'">'+esc(state.sub)+'</span>':'';
-      return '<li class="pager-row pager-row-'+state.key+'" data-self-item="'+x.id+'"><div class="pager-row-line"><button type="button" class="pager-row-main" data-self-detail-item="'+x.id+'" aria-label="'+esc(x.system+'，'+x.part+' '+x.name+'，'+state.label)+'"><span class="pager-row-copy"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><span class="pager-row-title"><b>'+esc(x.name)+'</b><span class="item-status '+selfRowStatusClass(state.key)+'">'+esc(state.label)+'</span>'+subTag+(state.key==='recovered'?'':handlingBadge(t,x))+'</span><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></span></button></div></li>';
+      var state=itemState(t,x);
+      return '<li class="pager-row pager-row-'+state.key+'" data-self-item="'+x.id+'"><div class="pager-row-line"><button type="button" class="pager-row-main" data-self-detail-item="'+x.id+'" aria-label="'+esc(x.system+'，'+x.part+' '+x.name+'，'+state.label)+'"><span class="pager-row-copy"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><span class="pager-row-title"><b>'+esc(x.name)+'</b><span class="item-status '+state.key+'">'+esc(state.label)+'</span>'+stateAuxHtml(state)+handlingBadge(t,x)+'</span><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></span></button></div></li>';
     }
     function selfVisibleItems(t) {
       var list=items(t).filter(selfCapable);
-      if(selfFilter==='issue')return list.filter(function(x){var k=selfRowState(t,x).key;return k==='abnormal'||k==='unreturned'||k==='recovered'||k==='checking';});
-      if(selfFilter==='passed')return list.filter(function(x){var k=selfRowState(t,x).key;return k==='passed'||k==='normal';});
+      if(selfFilter==='issue')return list.filter(function(x){var s=itemState(t,x);return s.key==='abnormal'||s.key==='recovered'||s.aux.indexOf('车端未返回')>-1;});
+      if(selfFilter==='passed')return list.filter(function(x){var k=itemState(t,x).key;return k==='normal'||k==='completed';});
       return list;
     }
     function renderSelfFilter(t) {
@@ -601,26 +780,26 @@
     function renderZoneSteps(t) {
       var names=zoneNames(t),flow=flowSummary(t);
       var segs=names.map(function(zone,i){var state=zoneState(t,zone);return '<button type="button" class="zone-step-seg '+zoneStepClass(t,zone)+'" data-zone-step="'+esc(zone)+'" aria-label="第'+(i+1)+'分区 '+esc(zone)+'，已确认 '+state.done+'/'+state.total+'"'+(activeSection==='manual'&&zone===activeZone?' aria-current="true"':'')+'><i></i></button>';}).join('');
-      var filters=[['all','全部 '+flow.zoneTotal],['pending','待检查 '+flow.zonePending],['abnormal','异常 '+flow.abnormal],['critical','关键项 '+flow.criticalPending]];
+      var filters=[['all','全部 '+flow.zoneTotal],['pending','待完成 '+flow.zonePending],['abnormal','异常 '+flow.abnormal]];
       var chips='<div class="zone-filter" role="group" aria-label="筛选检查项">'+filters.map(function(f){return '<button type="button" data-filter-option="'+f[0]+'" class="'+(filter===f[0]?'active':'')+'" aria-pressed="'+String(filter===f[0])+'">'+f[1]+'</button>';}).join('')+'</div>';
       return '<div class="zone-steps"><div class="zone-step-track" role="tablist" aria-label="现场分区">'+segs+'</div><div class="zone-step-tools">'+chips+'<button type="button" class="zone-tool'+(query.trim()?' active':'')+'" data-open-filter aria-label="搜索检查项">'+icon('search')+'</button></div></div>';
     }
-    function controlRowState(t,x){var a=t.answers[x.id]||{};if(a.result==='normal')return {key:'normal',label:'正常'};if(a.result==='abnormal')return {key:'abnormal',label:'异常'};return {key:'pending',label:'待确认'};}
+    function controlRowState(t,x){return itemState(t,x);}
     function controlVisibleItems(t){
       var list=controlItems(t);
-      if(controlFilter==='pending')return list.filter(function(x){return controlRowState(t,x).key==='pending';});
-      if(controlFilter==='normal')return list.filter(function(x){return controlRowState(t,x).key==='normal';});
-      if(controlFilter==='abnormal')return list.filter(function(x){return controlRowState(t,x).key==='abnormal';});
+      if(controlFilter==='pending')return list.filter(function(x){return itemState(t,x).key==='pending';});
+      if(controlFilter==='normal')return list.filter(function(x){var k=itemState(t,x).key;return k==='normal'||k==='completed';});
+      if(controlFilter==='abnormal')return list.filter(function(x){var k=itemState(t,x).key;return k==='abnormal'||k==='recovered';});
       return list;
     }
     function renderControlFilter(t){
-      var c=controlSummary(t),filters=[['all','全部 '+c.total],['pending','待确认 '+c.pending],['normal','正常 '+c.normal],['abnormal','异常 '+c.abnormal]];
+      var c=controlSummary(t),filters=[['all','全部 '+c.total],['pending','待完成 '+c.pending],['normal','正常 '+c.normal],['abnormal','异常 '+c.abnormal]];
       return '<div class="control-filter" role="group" aria-label="筛选控车检查项">'+filters.map(function(f){return '<button type="button" data-control-filter="'+f[0]+'" class="'+(controlFilter===f[0]?'active':'')+'" aria-pressed="'+String(controlFilter===f[0])+'">'+f[1]+'</button>';}).join('')+'</div>';
     }
     function renderControlRow(t,x,can,readOnly){
-      var state=controlRowState(t,x);
+      var state=itemState(t,x);
       var actions=!readOnly&&can&&state.key==='pending'?'<button type="button" class="pager-row-action" data-result="normal">正常</button><button type="button" class="pager-row-action" data-result="abnormal">异常</button>':'';
-      return '<article class="pager-row pager-row-'+state.key+'" data-item="'+x.id+'"><div class="pager-row-line"><button type="button" class="pager-row-main" data-open-control="'+x.id+'" aria-label="'+esc(x.system+'，'+x.part+' '+x.name+'，'+state.label)+'"><span class="pager-row-copy"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><span class="pager-row-title"><b>'+esc(x.name)+'</b><span class="item-status '+((state.key==='normal'||state.key==='completed')?'normal':state.key==='abnormal'?'abnormal':'pending')+'">'+esc(state.label)+'</span>'+handlingBadge(t,x)+'</span><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></span></button><span class="pager-row-actions">'+actions+'</span></div></article>';
+      return '<article class="pager-row pager-row-'+state.key+'" data-item="'+x.id+'"><div class="pager-row-line"><button type="button" class="pager-row-main" data-open-control="'+x.id+'" aria-label="'+esc(x.system+'，'+x.part+' '+x.name+'，'+state.label)+'"><span class="pager-row-copy"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><span class="pager-row-title"><b>'+esc(x.name)+'</b><span class="item-status '+state.key+'">'+esc(state.label)+'</span>'+stateAuxHtml(state)+handlingBadge(t,x)+'</span><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></span></button><span class="pager-row-actions">'+actions+'</span></div></article>';
     }
     function renderControlCard(t,can,readOnly){
       var visible=controlVisibleItems(t),rec=latestControlBatch(t);
@@ -629,17 +808,15 @@
       return renderControlFilter(t)+'<div class="control-list">'+rows+'</div>'+batch;
     }
     function renderPagerRow(t,x,can,readOnly) {
-      var a=t.answers[x.id]||{},state=rowState(t,x);
-      var stateClass=(state.key==='normal'||state.key==='completed')?'normal':state.key==='abnormal'?'abnormal':state.key==='unknown'?'unknown':state.key==='vehicle'?'vehicle':'pending';
-      var stateBadge='<span class="item-status '+stateClass+'">'+esc(state.label)+'</span>';
+      var a=t.answers[x.id]||{},state=itemState(t,x);
+      var stateBadge='<span class="item-status '+state.key+'">'+esc(state.label)+'</span>';
       var actions='';
       if(!readOnly&&can){
         if(isExecutionItem(x)){
           if(!a.result)actions=isDirectExecution(x)?'<button type="button" class="pager-row-action direct" data-execution-quick="'+x.id+'">'+executionActionLabel(x.actionType)+'</button>':'<button type="button" class="pager-row-action" data-work-open="'+x.id+'">'+executionActionLabel(x.actionType)+'</button>';
         }else if(!a.result||a.result==='unknown')actions='<button type="button" class="pager-row-action" data-result="normal">正常</button><button type="button" class="pager-row-action" data-result="abnormal">异常</button>';
       }
-      var criticalTag=x.critical?'<span class="check-critical">关键项</span>':'';
-      return '<article class="pager-row pager-row-'+state.key+'" data-item="'+x.id+'" data-result-state="'+resultFilter(state)+'" data-search="'+esc(searchText(x))+'"><div class="pager-row-line"><button type="button" class="pager-row-main" data-open-item="'+x.id+'" aria-label="'+esc((x.critical?'关键项，':'')+x.system+'，'+x.part+' '+x.name+'，'+state.label)+'"><span class="pager-row-copy"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><span class="pager-row-title">'+criticalTag+'<b>'+esc(x.name)+'</b>'+stateBadge+'</span><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></span></button><span class="pager-row-actions">'+actions+'</span></div></article>';
+      return '<article class="pager-row pager-row-'+state.key+'" data-item="'+x.id+'" data-result-state="'+state.key+'" data-search="'+esc(searchText(x))+'"><div class="pager-row-line"><button type="button" class="pager-row-main" data-open-item="'+x.id+'" aria-label="'+esc(x.system+'，'+x.part+' '+x.name+'，'+state.label)+'"><span class="pager-row-copy"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><span class="pager-row-title"><b>'+esc(x.name)+'</b>'+stateBadge+stateAuxHtml(state)+handlingBadge(t,x)+'</span><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></span></button><span class="pager-row-actions">'+actions+'</span></div></article>';
     }
     function nextMatchZone(t,from){
       var names=zoneNames(t),start=names.indexOf(from);
@@ -665,13 +842,12 @@
         pending=list.filter(function(x){return !humanResult(t,x)&&!autoDone(t,x);}).length,
         reviewMissing=list.filter(function(x){return vehicleIssue(t,x)==='abnormal'&&answers[x.id]&&answers[x.id].result==='normal'&&!String(answers[x.id].reviewNote||'').trim();}).length;
       var todoItems=list.filter(function(x){return (!humanResult(t,x)&&!autoDone(t,x))||(answers[x.id]&&answers[x.id].result==='unknown');}),todoCount=todoItems.length;
-      function modeText(x){return checkMode(x)==='control'?'控车检查':checkMode(x)==='self'?'车辆自检':'人工检查';}
-      var zoneRows=zoneNames(t).map(function(zone,i){var zs=zoneState(t,zone),cls=zs.abnormal?'danger':zs.pending===0?'done':zs.done?'running':'pending',label=zs.abnormal?'异常 '+zs.abnormal:zs.pending===0?'已完成':zs.done?'进行中':'待检查';return '<button type="button" class="summary-zone" data-go-zone="'+esc(zone)+'"><span class="summary-zone-index">'+String(i+1).padStart(2,'0')+'</span><span class="summary-zone-copy"><b>'+esc(zone)+'</b><small>已确认 '+zs.done+'/'+zs.total+(zs.individual.length?' · 逐项 '+zs.individual.length:'')+'</small></span><span class="summary-zone-state '+cls+'">'+label+'</span></button>';}).join('');
-      var issueRows=anomalies(t).map(function(x){var files=(t.attachments[x.id]||[]).length,execution=isExecutionItem(x),unable=execution&&answers[x.id].executionStatus==='unable',handled=issueStatus(t,x.id)==='resolved',ready=!unable||!!String(answers[x.id].remark||'').trim(),actionLabel=execution?executionLabel(x.actionType):'',evidence=execution?(handled?actionLabel+' · 已恢复正常':unable?(ready?executionUnableLabel(x.actionType)+' · 原因已记录':'待补无法执行原因'):actionLabel+' · 异常待处置'):(files?'现场 '+files+' 份':'');return '<button type="button" class="summary-issue" data-open-item="'+x.id+'"><span class="summary-issue-copy"><b>'+esc(x.part)+' · '+esc(x.name)+'</b><small>'+esc(modeText(x))+' · '+esc(zoneOf(x))+(evidence?' · '+evidence:'')+'</small></span>'+handlingBadge(t,x)+'</button>';}).join('');
-      var todoRows=todoCount?todoItems.slice(0,6).map(function(x){var state=answers[x.id]&&answers[x.id].result==='unknown'?'待定':'未处理';return '<button type="button" class="summary-missing-row" data-locate-item="'+x.id+'"><span>'+esc(x.part)+' · '+esc(x.name)+'</span><small>'+esc(modeText(x))+' · '+esc(zoneOf(x))+' · '+state+'</small></button>';}).join(''):'';
+      var zoneRows=zoneNames(t).map(function(zone,i){var zs=zoneState(t,zone);return '<button type="button" class="summary-zone" data-go-zone="'+esc(zone)+'"><span class="summary-zone-index">'+String(i+1).padStart(2,'0')+'</span><span class="summary-zone-name">'+esc(zone)+'</span><span class="summary-zone-count">完成 <b>'+zs.done+'</b>/'+zs.total+'</span><span class="summary-zone-abnormal'+(zs.abnormal?' has-abnormal':'')+'">异常 '+zs.abnormal+'</span></button>';}).join('');
+      // 汇总页仅保留待完成项：未完成或待定的检查项复用人工检查卡片，点击打开检查项详情。
+      var todoRows=todoItems.map(function(x){return renderPagerRow(t,x,false,readOnly);}).join('');
       var alerts='';if(pending)alerts+='<div class="summary-alert">还有 '+pending+' 项未完成，请继续检查。</div>';if(unknown)alerts+='<div class="summary-alert">还有 '+unknown+' 项待定，请改判为正常或异常后再提交。</div>';if(reviewMissing)alerts+='<div class="summary-alert danger">'+reviewMissing+' 项车端异常已人工确认正常，需补充复核说明。</div>';
       var conclusion=readOnly||finished(t)?'<div class="read-result"><b>'+(t.conclusion==='usable'?'车辆可用':t.conclusion==='unusable'?'车辆不可用':'未填写')+'</b></div>':'<div class="answer-buttons" role="group" aria-label="车辆使用结论"><button type="button" data-conclusion="usable" aria-pressed="'+String(t.conclusion==='usable')+'" class="'+(t.conclusion==='usable'?'selected':'')+'" '+(!can?'disabled':'')+'>车辆可用</button><button type="button" data-conclusion="unusable" aria-pressed="'+String(t.conclusion==='unusable')+'" class="abnormal '+(t.conclusion==='unusable'?'selected':'')+'" '+(!can?'disabled':'')+'>车辆不可用</button></div>';
-      return '<section class="summary-card" data-summary><div class="summary-stats"><div><b>'+flow.total+'</b><span>应检项</span></div><div><b class="ok">'+normal+'</b><span>正常</span></div><div><b class="danger">'+abnormal+'</b><span>异常</span></div><div><b>'+unknown+'</b><span>待定</span></div></div>'+alerts+'</section><section class="summary-section"><div class="summary-section-head"><h2>分区进度</h2><button type="button" data-stage="manual">返回分区 ›</button></div><div class="summary-zones">'+zoneRows+'</div></section><section class="summary-section"><div class="summary-section-head"><h2>异常与待补</h2><span>'+abnormal+' 项异常</span></div>'+(issueRows?'<div class="summary-issues">'+issueRows+'</div>':'<div class="summary-empty">'+icon('check')+'<p>本次检查暂无异常</p></div>')+(todoRows?'<div class="summary-missing"><b>未完成与待定项目</b>'+todoRows+(todoCount>6?'<p class="summary-more">另有 '+(todoCount-6)+' 项，请在分区检查中完成</p>':'')+'</div>':'')+'</section><section class="summary-section summary-conclusion" id="conclusion" data-summary-conclusion><div class="summary-section-head"><h2>车辆使用结论</h2><span>提交前必填</span></div><p class="summary-conclusion-hint">请结合自检结果、控车检查、人工检查和异常处置情况判断。</p>'+conclusion+'</section>';
+      return '<section class="summary-card" data-summary><div class="summary-stats"><div><b>'+flow.total+'</b><span>应检项</span></div><div><b class="ok">'+normal+'</b><span>正常</span></div><div><b class="danger">'+abnormal+'</b><span>异常</span></div><div><b>'+unknown+'</b><span>待定</span></div></div>'+alerts+'</section><section class="summary-section"><div class="summary-section-head"><h2>分区进度</h2></div><div class="summary-zones">'+zoneRows+'</div></section><section class="summary-section"><div class="summary-section-head"><h2>待完成项</h2><span>'+todoCount+' 项</span></div>'+(todoRows?'<div class="summary-todo-list">'+todoRows+'</div>':'<div class="summary-empty">'+icon('check')+'<p>本次检查无待完成项</p></div>')+'</section><section class="summary-section summary-conclusion" id="conclusion" data-summary-conclusion><div class="summary-section-head"><h2>车辆使用结论</h2><span>提交前必填</span></div><p class="summary-conclusion-hint">请结合车辆自检、人工检查和异常处置情况判断。</p>'+conclusion+'</section>';
     }
     function sectionCard(key,title,body){
       return '<section class="check-section is-open" data-check-section="'+key+'" aria-label="'+esc(title)+'"><div class="check-section-body" id="check-section-'+key+'">'+body+'</div></section>';
@@ -762,22 +938,26 @@
       return (t.attachments[itemId]||[]).map(function(f,n){return '<button type="button" class="issue-media" data-issue-preview="'+n+'" aria-label="查看异常现场材料">'+icon(f.type.startsWith('video/')?'video':'camera')+'现场'+(f.type.startsWith('video/')?'视频':'照片')+' '+(n+1)+'</button>';}).join('');
     }
     function issueDisposalMedia(t,itemId){
-      if(workRecord(t,itemId))return '';
+      if(((t.workRecords||{})[itemId]||[]).length)return '';
       return (handling(t,itemId).media||[]).map(function(f,n){var video=(f.type||'').startsWith('video/');return '<button type="button" class="issue-media" data-disposal-preview="'+n+'" aria-label="查看处置材料">'+icon(video?'video':'camera')+'处置'+(video?'视频':'照片')+' '+(n+1)+'</button>';}).join('');
     }
     function renderIssues(){
       var list=anomalies(task),can=canHandle(task);
-      var filters=[['all','全部'],['pending','未处理'],['reported','已报修'],['resolved','已恢复正常']];
-      var shown=list.filter(function(x){return standalone?x.id===focusItem:issueFilter==='all'||issueStatus(task,x.id)===issueFilter;});
+      var filters=[['all','全部'],['abnormal','异常'],['reported','已报修'],['recovered','异常已恢复']];
+      var filterLabel=(filters.find(function(f){return f[0]===issueFilter;})||['','全部'])[1];
+      // 五类状态机下「已报修」是附加标签，可独立筛选；异常与异常已恢复按主状态筛选。
+      function matchesIssue(x,key){
+        if(key==='all')return true;
+        if(key==='reported')return repairReported(task,x.id);
+        return itemState(task,x).key===key;
+      }
+      var shown=list.filter(function(x){return standalone?x.id===focusItem:matchesIssue(x,issueFilter);});
       return (task.status==='invalid'&&list.length?'<div class="work-notice">任务已失效，仅支持查看异常记录。</div>':'')+
-        (standalone?'':'<div class="issue-filters" role="group" aria-label="筛选异常状态">'+filters.map(function(f){var count=list.filter(function(x){return f[0]==='all'||issueStatus(task,x.id)===f[0];}).length;return '<button type="button" data-issue-filter="'+f[0]+'" class="'+(issueFilter===f[0]?'active':'')+'" aria-pressed="'+String(issueFilter===f[0])+'">'+f[1]+' '+count+'</button>';}).join('')+'</div>')+'<div class="issue-list">'+
-        (shown.length?shown.map(function(x){var a=task.answers[x.id],h=handling(task,x.id),status=issueStatus(task,x.id),repair=task.repairs[x.id];
-          return '<article class="issue-card" data-issue="'+x.id+'"><div class="issue-item-head"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><div class="pager-row-title"><b>'+esc(x.name)+'</b><span class="item-status abnormal" aria-label="检查结果：异常">异常</span>'+handlingBadge(task,x)+'</div><p class="pager-row-standard">'+esc(x.standard||'—')+'</p></div>'+(String(a.remark||'').trim()?'<p class="issue-description">'+esc(a.remark)+'</p>':'')+'<div class="issue-media-list">'+issueMedia(task,x.id)+issueDisposalMedia(task,x.id)+'</div>'+workSummary(task,x)+(status==='resolved'?'<div class="issue-facts"><span>实际维护动作</span><strong>'+esc(h.measure||'维修')+'</strong></div>':'')+
-            (h.note?'<div class="issue-latest"><b>'+(status==='resolved'?'处理结果':'最新处置')+'</b><p>'+esc(h.note)+'</p><small>记录人：'+esc(h.handler)+' · 时间：'+esc(h.updatedAt)+'</small></div>':'')+
-            (repair?'<button type="button" class="issue-repair-link" data-view-repair>报修单 '+esc(repair.no)+' · '+esc(repairStatusLabel(repair.status))+' →</button>':'')+
-            '<div class="issue-card-actions"><button type="button" class="issue-text-button" data-issue-history>处置记录'+(h.history?'（'+h.history.length+'）':'')+'</button>'+
-            (can&&status!=='resolved'?(!activeRepair(task,x.id)?'<button type="button" class="issue-action" data-issue-repair>发起报修</button>':'')+'<button type="button" class="issue-action emphasis" data-issue-resolve>填写作业记录</button>':'')+'</div></article>';
-        }).join(''):'<div class="issue-empty">'+icon(list.length?'check':'empty')+'<h3>'+(list.length?'暂无'+(ISSUE_LABELS[issueFilter]||'')+'异常':'本次检查暂无异常')+'</h3><p>'+(list.length?'可切换“全部”查看完整异常记录。':'在维护项目中标记异常后，将自动汇总到这里。')+'</p></div>')+'</div>';
+        (standalone?'':'<div class="issue-filters" role="group" aria-label="筛选异常状态">'+filters.map(function(f){var count=list.filter(function(x){return matchesIssue(x,f[0]);}).length;return '<button type="button" data-issue-filter="'+f[0]+'" class="'+(issueFilter===f[0]?'active':'')+'" aria-pressed="'+String(issueFilter===f[0])+'">'+f[1]+' '+count+'</button>';}).join('')+'</div>')+'<div class="issue-list">'+
+        (shown.length?shown.map(function(x){var a=task.answers[x.id],state=itemState(task,x);
+          return '<article class="issue-card'+(standalone?'':' issue-card-compact')+'" data-issue="'+x.id+'"><div class="issue-item-head"><span class="pager-row-part">'+esc(x.system)+' · '+esc(x.part)+'</span><div class="pager-row-title"><b>'+esc(x.name)+'</b><span class="item-status '+state.key+'">'+esc(state.label)+'</span>'+stateAuxHtml(state)+handlingBadge(task,x)+'</div>'+(standalone?'<p class="pager-row-standard">'+esc(x.standard||'—')+'</p>':'')+'</div>'+(String(a.remark||'').trim()?'<p class="issue-description">'+(standalone?'':'异常：')+esc(a.remark)+'</p>':'')+(standalone?'<div class="issue-media-list">'+issueMedia(task,x.id)+'</div>'+disposalTimelineHtml(task,x):issueProgressHtml(task,x))+
+            (can&&state.key!=='recovered'?'<div class="issue-card-actions">'+(!repairReported(task,x.id)?'<button type="button" class="issue-action" data-issue-repair>发起报修</button>':'')+'<button type="button" class="issue-action emphasis" data-issue-resolve>填写作业记录</button></div>':'')+'</article>';
+        }).join(''):'<div class="issue-empty">'+icon(list.length?'check':'empty')+'<h3>'+(list.length?(issueFilter==='all'?'暂无异常':'暂无'+filterLabel+'异常'):'本次检查暂无异常')+'</h3><p>'+(list.length?'可切换“全部”查看完整异常记录。':'在维护项目中标记异常后，将自动汇总到这里。')+'</p></div>')+'</div>';
     }
     function renderBar(){
       if(activeTab==='issues'){bar.innerHTML='<div class="readonly-note">'+(canHandle(task)?'更换完成后须上传 1 张作业图片':'当前仅支持查看异常处置记录')+'</div>';}
@@ -843,7 +1023,12 @@
         renderFlowSteps(task)+renderActiveSection(task,can,readOnly)+
         '</div>'+
         '<div id="issuesPanel" class="issues-panel" role="tabpanel" aria-labelledby="issuesTab" '+(activeTab==='issues'?'':'hidden')+'>'+renderIssues()+'</div>'+
-        '<div id="infoPanel" class="info-panel" role="tabpanel" aria-labelledby="infoTab" '+(activeTab==='info'?'':'hidden')+'><section class="detail-section" aria-label="任务信息"><h2 class="detail-section-title">任务信息</h2><div class="info-list">'+info('任务编号',task.id)+info('维护周期',task.cycle)+info('截止时间',task.deadline)+info('生成时间',task.generatedAt)+info('车辆网联编号',task.network)+info('车牌号',task.plate)+info('车型',task.vehicle)+'</div>'+(task.preTrip?'<div class="notice">出车前检查：该日例保要求完成后才能启动车辆。</div>':'')+'</section><section class="detail-section" aria-label="执行信息"><h2 class="detail-section-title">执行信息</h2><div class="info-list">'+info('完成人',task.executor)+info('开始时间',task.startedAt)+info('完成时间',task.completedAt)+'</div></section></div>';
+        '<div id="infoPanel" class="info-panel" role="tabpanel" aria-labelledby="infoTab" '+(activeTab==='info'?'':'hidden')+'><section class="detail-section" aria-label="任务信息"><h2 class="detail-section-title">任务信息</h2><div class="info-list">'+info('任务编号',task.id)+info('维护周期',task.cycle)+info('截止时间',task.deadline)+info('生成时间',task.generatedAt)+info('车辆网联编号',task.network)+info('车牌号',task.plate)+info('车型',task.vehicle)+'</div></section><section class="detail-section" aria-label="执行信息"><h2 class="detail-section-title">执行信息</h2><div class="info-list">'+info('完成人',task.executor)+info('开始时间',task.startedAt)+info('完成时间',task.completedAt)+'</div></section></div>';
+      if(task.workOrderType==='dynamic') {
+        var orderInfo='<section class="detail-section" aria-label="动态工单信息"><h2 class="detail-section-title">动态工单信息</h2><div class="info-list">'+info('工单号',task.orderNo||task.id)+info('零部件',task.partName)+info('问题描述',task.description)+info('上报人',task.reporter)+info('上报时间',task.reportedAt)+info('截止时间',task.deadline||'未设置')+'</div></section>';
+        var infoPanel=root.querySelector('#infoPanel');if(infoPanel)infoPanel.insertAdjacentHTML('afterbegin',orderInfo);
+        var identity=root.querySelector('.identity-plan');if(identity)identity.insertAdjacentHTML('afterend','<p class="field-hint">'+esc(task.orderNo||task.id)+' · 项目内处置</p>');
+      }
       renderBar();
       updateStickyOffsets();
       window.scrollTo({top:scrollY,behavior:'instant'});
@@ -971,7 +1156,7 @@
       openDialog('确认提交检查','<p>已检查 '+items(task).length+' 项，异常 '+items(task).filter(function(x){return task.answers[x.id]&&task.answers[x.id].result==='abnormal';}).length+' 项；结论为'+(task.conclusion==='usable'?'车辆可用':'车辆不可用')+'。</p>'+(others.length?'<div class="notice warning">当前车辆还有 '+others.length+' 项未完成日常维护任务。</div>'+others.map(function(t){return '<a class="other-task" href="'+detailUrl(t.id)+'">'+esc(t.type)+' · '+esc(t.cycle)+' · '+t.statusText+'<small>截止 '+esc(t.deadline)+'</small></a>';}).join(''):''),'提交检查结果',async function(button){
         button.disabled=true;button.textContent='提交中…';
         try{var fresh=get(id);if(!await validate(fresh)){closeDialog();return;}var snapshot=JSON.stringify(fresh);task=await transact(id,function(t){assertOwner(t,true);if(JSON.stringify(t)!==snapshot)throw new Error('任务内容已变化，请核对后重新提交');t.status=t.status==='overdue'?'late-completed':'completed';t.completedAt=stamp();t.statusText=LABELS[t.status];});render();
-          var left=unresolved(task);openDialog('检查已完成','<div class="success-symbol">'+icon('check')+'</div><p>'+task.statusText+' · '+(task.conclusion==='usable'?'车辆可用':'车辆不可用')+'</p>'+(left?'<div class="notice warning">还有 '+left+' 项异常未解决，可继续逐项处理。</div>':'')+(others.length?'<div class="notice">请继续关注本车其余 '+others.length+' 项未完成维护任务。</div>':''),left?'去处理异常':'返回已完成任务',function(){if(left){closeDialog();setTab('issues',false);}else location.href=listUrl('completed');});
+          var left=unresolved(task);openDialog('检查已完成','<div class="success-symbol">'+icon('check')+'</div><p>'+task.statusText+' · '+(task.conclusion==='usable'?'车辆可用':'车辆不可用')+'</p>'+(left?'<div class="notice warning">还有 '+left+' 项异常未解决，可继续逐项处理。</div>':'')+(others.length?'<div class="notice">请继续关注本车其余 '+others.length+' 项未完成维护任务。</div>':''),left?'去处理异常':'返回已完成任务',function(){if(left){closeDialog();setTab('issues',false);}else location.href=task.workOrderType==='dynamic'?detailBack():listUrl('completed');});
         }catch(e){button.disabled=false;button.textContent='提交检查结果';toast(e.message);render();}
       });
     }
@@ -1037,42 +1222,69 @@
         else if(a.executionStatus==='completed'){view.label=executionLabel(x.actionType)+(a.result==='abnormal'?' · 异常':'');view.tone=a.result==='abnormal'?'abnormal':'normal';}
         else{view.label=executionPendingLabel(x.actionType);view.tone='pending';}
         var rec=workRecord(t,x.id),execAt=a.resultAt||a.confirmedAt||'';
-        view.source=rec?('最近作业 · '+rec.at):(execAt?'人工确认 · '+execAt:'尚未执行');
+        var execState=a.executionStatus==='completed'?executionLabel(x.actionType):a.executionStatus==='unable'?executionUnableLabel(x.actionType):executionPendingLabel(x.actionType);
+        view.source='执行：'+execState+(rec?' · 最近作业 '+rec.at:'')+(execAt?' · 人工确认 '+execAt:'');
       }
+      // 详情顶部统一按五类状态机展示，执行动作与车端信息保留在来源说明中。
+      var display=itemState(t,x);
+      view.label=display.label;view.tone=display.key;view.aux=display.aux;
       return view;
     }
+    // 底部操作栏统一提供「更多」入口：收纳发起报修与上报动态运维，减少次要按钮占位。
+    function moreActionHtml(){
+      return '<button type="button" class="secondary-action more-action" data-more-actions aria-haspopup="menu" aria-expanded="false">更多 ⋯</button>';
+    }
+    // 「更多」收纳项：发起报修按场景提供，上报动态运维始终可用。
+    function moreActionItems(t,x,repairMode){
+      var items=[];
+      if(repairMode&&!repairReported(t,x.id))items.push('<button type="button" role="menuitem" data-more-repair="'+repairMode+'">发起报修</button>');
+      if(!dynamicReported(x.id))items.push('<button type="button" role="menuitem" data-more-dynamic="'+x.id+'">上报动态运维</button>');
+      return items;
+    }
+    // 底部操作按钮（含「更多」收纳项）合计不超过2个时直接平铺，超过2个才收纳进「更多」。
+    function sheetActionsHtml(label,mainButtons,moreButtons,extraClass){
+      var cls='sheet-result-actions'+(extraClass?' '+extraClass:'');
+      if(!moreButtons.length)return '<div class="'+cls+(mainButtons.length?' flat-actions':'')+'" role="group" aria-label="'+label+'">'+mainButtons.join('')+'</div>';
+      var all=moreButtons.concat(mainButtons);
+      if(all.length<=2)return '<div class="'+cls+' flat-actions" role="group" aria-label="'+label+'">'+all.map(function(button){return button.replace(' role="menuitem"','');}).join('')+'</div>';
+      return '<div class="'+cls+'" role="group" aria-label="'+label+'">'+moreActionHtml()+mainButtons.join('')+'</div>'+
+        '<div class="sheet-more-menu" data-more-menu role="menu" aria-label="更多操作" hidden>'+moreButtons.join('')+'</div>';
+    }
     // 未检查时的结果操作：控车检查不提供“待定”，自检未返回项允许人工确认三种结果。
-    function resultActionsHtml(mode){
-      var html='<div class="sheet-result-actions" role="group" aria-label="检查结果"><button type="button" data-sheet-result="normal">正常</button><button type="button" data-sheet-result="abnormal" class="danger">异常</button>';
-      if(mode!=='control')html+='<button type="button" data-sheet-result="unknown">待定</button>';
-      return html+'</div>';
+    function resultActionsHtml(t,mode,x){
+      var main=['<button type="button" data-sheet-result="normal">正常</button>','<button type="button" data-sheet-result="abnormal" class="danger">异常</button>'];
+      if(mode!=='control')main.push('<button type="button" data-sheet-result="unknown">待定</button>');
+      return sheetActionsHtml('检查结果',main,moreActionItems(t,x,''),'has-more');
     }
     // 已有检查结果后的固定操作：异常可报修，作业记录支持多次追加；自检异常不提供人工改判。
     function afterResultActionsHtml(t,x,view){
-      var a=view.a,mode=view.mode,resolved=mode==='self'&&a.result==='abnormal'?hasRecheckPassed(t,x):issueStatus(t,x.id)==='resolved';
+      var a=view.a,mode=view.mode,resolved=issueStatus(t,x.id)==='resolved'||(mode==='self'&&hasRecheckPassed(t,x));
       if(resolved)return '';
-      var html='<div class="sheet-result-actions sheet-footer-actions" role="group" aria-label="异常处置">';
-      if(a.result==='abnormal'&&!activeRepair(t,x.id))html+='<button type="button" class="secondary-action" data-repair>发起报修</button>';
-      html+='<button type="button" class="primary-action" data-issue-resolve>填写作业记录</button></div>';
-      if(!view.execution&&(mode!=='self'||view.unreturned))html+='<button type="button" class="sheet-edit-result" data-edit-result="'+x.id+'">修改结果</button>';
-      return html;
+      var main=[];
+      // 结果改判与异常处置同栏：修改（次要）→ 重新自检 → 填写作业记录（主要，最右）。
+      if(!view.execution&&(mode!=='self'||view.unreturned))main.push('<button type="button" class="secondary-action" data-edit-result="'+x.id+'">修改</button>');
+      // 车辆自检异常项满足单项复检条件时，复检入口固定在底部操作栏，以次要按钮呈现。
+      if(canRecheck(t,x))main.push('<button type="button" class="secondary-action recheck-footer-action" data-self-recheck="'+x.id+'">重新自检</button>');
+      main.push('<button type="button" class="primary-action" data-issue-resolve>填写作业记录</button>');
+      return sheetActionsHtml('检查项操作',main,moreActionItems(t,x,a.result==='abnormal'?'handling':''),'sheet-footer-actions');
     }
     function itemSheetFooter(t,x,can,readOnly,view){
       var a=view.a,mode=view.mode;
       // 无结果操作时不展示底部操作区，关闭统一使用弹窗顶部关闭按钮。
       function noFooter(){return '';}
+      function moreOnlyFooter(){var more=moreActionItems(t,x,'');return more.length?sheetActionsHtml('检查项操作',[],more):'';}
       if(readOnly||!can)return noFooter();
       if(view.execution){
         if(a.result==='abnormal')return afterResultActionsHtml(t,x,view);
         var direct=isDirectExecution(x);
-        return '<div class="sheet-result-actions" role="group" aria-label="维护作业"><button type="button" class="primary-action '+(direct?'direct':'')+'" '+(direct?'data-execution-quick="'+x.id+'"':'data-work-open="'+x.id+'"')+'>'+executionActionLabel(x.actionType)+'</button><button type="button" data-sheet-result="abnormal" class="danger">发现异常</button></div>';
+        return sheetActionsHtml('维护作业',['<button type="button" class="primary-action '+(direct?'direct':'')+'" '+(direct?'data-execution-quick="'+x.id+'"':'data-work-open="'+x.id+'"')+'>'+executionActionLabel(x.actionType)+'</button>'],moreActionItems(t,x,'execution'));
       }
       if(mode==='self'){
-        if(view.issue==='abnormal')return a.result?afterResultActionsHtml(t,x,view):noFooter();
-        if(view.unreturned)return a.result?afterResultActionsHtml(t,x,view):resultActionsHtml('self');
-        return noFooter();
+        if(view.issue==='abnormal')return a.result?afterResultActionsHtml(t,x,view):moreOnlyFooter();
+        if(view.unreturned)return a.result?afterResultActionsHtml(t,x,view):resultActionsHtml(t,'self',x);
+        return moreOnlyFooter();
       }
-      if(!a.result)return resultActionsHtml(mode);
+      if(!a.result)return resultActionsHtml(t,mode,x);
       return afterResultActionsHtml(t,x,view);
     }
     function itemSheetHtml(t,x,can,readOnly){
@@ -1081,19 +1293,37 @@
       // 弹窗信息固定顺序：系统·部件·部件号 → 检查项目 → 动作/环节标签 → 检查标准 → 检查结果 → 处置记录。
       var html='<article class="item-sheet item-detail" data-item="'+x.id+'"><div class="item-detail-identity item-info-with-qr"><div class="item-info-copy"><p class="item-detail-location">'+esc(location)+'</p><h3 class="item-sheet-title">'+esc(x.name)+'</h3><div class="check-meta item-detail-tags">'+rowBadges(x,self)+'</div></div>'+itemMaterialQr(t,x)+'</div>';
       if(x.standard)html+='<section class="item-detail-section item-detail-standard"><span>'+(isExecutionItem(x)?'完成标准':'检查标准')+'</span><p>'+esc(x.standard)+'</p></section>';
-      html+='<div class="item-detail-status"><div class="item-detail-status-main"><b>'+(view.execution?'执行状态':'检查结果')+'</b><span class="item-status '+(view.tone==='completed'?'normal':view.tone)+'">'+esc(view.label)+'</span>'+handlingBadge(t,x)+'<span class="item-detail-status-source">'+esc(view.source)+'</span></div></div>';
+      html+='<div class="item-detail-status"><div class="item-detail-status-main"><b>检查状态</b><span class="item-status '+view.tone+'">'+esc(view.label)+'</span>'+stateAuxHtml(view)+handlingBadge(t,x)+'<span class="item-detail-status-source">'+esc(view.source)+'</span></div></div>';
       var resolved=issueStatus(t,x.id)==='resolved'||(mode==='self'&&hasRecheckPassed(t,x));
       var notice='';
       if(mode==='self'&&issue==='abnormal'&&a.result==='normal')notice='<div class="notice warning">车端异常，人工已确认正常，请补充复核说明。</div>';
-      else if(mode==='self'&&issue==='abnormal'&&!resolved)notice='<div class="notice warning">'+(handledForRecheck(t,x)?'异常尚未恢复，请完成处置后发起单项复检。':'车端返回异常，请在处置记录中填写作业记录或发起报修。')+'</div>';
+      else if(mode==='self'&&issue==='abnormal'&&!resolved)notice='<div class="notice warning">'+(handledForRecheck(t,x)?'异常尚未恢复，请完成处置后发起单项复检。':'车端返回异常，请在过程记录中填写作业记录或发起报修。')+'</div>';
       else if(mode==='self'&&issue==='unreturned'&&!a.result)notice='<div class="notice warning">车端结果未返回，请人工确认检查结果。</div>';
       else if(a.result==='unknown')notice='<div class="notice">待定项需在提交前改判为正常或异常。</div>';
+      // 检查项详情统一以过程记录时间线展示作业、报修、复检与处置历史，不再单列作业记录摘要。
       if(a.result==='abnormal')html+=renderAbnormalBlock(t,x,a,can,readOnly);
-      else if(view.execution&&isExecutionItem(x))html+=workSummary(t,x);
       else if(disposalRecords(t,x).length)html+=disposalTimelineHtml(t,x);
       html+=notice;
       if(mode==='self'&&issue==='abnormal'&&a.result==='normal'&&!readOnly&&can)html+='<label class="field review-note"><span><b class="required">*</b>复核说明</span><textarea data-review-note maxlength="200" placeholder="说明车端异常但人工检查正常的依据" aria-label="复核说明">'+esc(a.reviewNote||'')+'</textarea></label>';
       return {html:html+'</article>',footer:itemSheetFooter(t,x,can,readOnly,view)};
+    }
+    // 执行类项目直接发起报修：先形成异常结果，再补充异常说明与现场材料。
+    async function startExecutionRepair(itemId){
+      task=get(id);assertOwner(task,true);
+      var x=items(task).find(function(item){return item.id===itemId;});
+      if(!x)throw new Error('维护项目不存在');
+      var a=task.answers[itemId]||{};
+      if(a.result!=='abnormal'){
+        await update(function(t){
+          var answer=Object.assign({},t.answers[itemId]||{});
+          answer.result='abnormal';answer.resultSource='manual';answer.resultAt=stamp();
+          answer.reportedBy=answer.reportedBy||actor.name;answer.reportedAt=answer.reportedAt||stamp();
+          delete answer.batchId;delete answer.confirmedBy;delete answer.confirmedAt;
+          t.answers[itemId]=answer;t.savedAt=stamp();
+        },true);
+        task=get(id);render();
+      }
+      await issueForm(itemId,true);
     }
     // 已有结果后的轻量改判入口：控车不提供待定，自检异常不在此处改判。
     function openResultChange(itemId){
@@ -1138,6 +1368,37 @@
       if(!x){toast('本区没有需逐项确认的检查项');return;}
       locateItem(x.id,true);
     }
+    // 文本域语音输入：以按钮状态和固定转写文本模拟语音录入，真实系统接入语音识别服务后替换转写来源。
+    var voiceState=null;
+    function voiceButtonHtml(inputId,label,text){
+      return '<button type="button" class="voice-btn" data-voice-input="'+inputId+'" data-voice-text="'+esc(text)+'" aria-label="语音输入'+esc(label)+'" aria-pressed="false">'+
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>'+
+        '<span class="voice-text">语音</span><span class="voice-dot" hidden></span></button>';
+    }
+    function voiceHintOf(button){var field=button.closest('.field');return field&&field.querySelector('.voice-hint');}
+    function voiceStop(append){
+      if(!voiceState)return;
+      var state=voiceState;voiceState=null;clearTimeout(state.timer);
+      state.button.classList.remove('voice-btn-rec');state.button.setAttribute('aria-pressed','false');
+      state.button.querySelector('.voice-text').textContent='语音';
+      var dot=state.button.querySelector('.voice-dot');if(dot)dot.hidden=true;
+      if(state.hint)state.hint.textContent='点击语音按钮，说出内容即可自动填入';
+      if(append&&state.input){
+        var limit=Number(state.input.getAttribute('maxlength'))||500,addition=state.button.dataset.voiceText||'现场发现部件存在异常，需检查后处置',current=state.input.value.trim();
+        state.input.value=(current?current+' '+addition:addition).slice(0,limit);
+        toast('语音已识别并填入');
+      }
+    }
+    function voiceToggle(button){
+      if(voiceState&&voiceState.button===button){voiceStop(true);return;}
+      if(voiceState)voiceStop(true);
+      var input=document.getElementById(button.dataset.voiceInput);if(!input)return;
+      var hint=voiceHintOf(button);
+      button.classList.add('voice-btn-rec');button.setAttribute('aria-pressed','true');
+      button.querySelector('.voice-text').textContent='结束';button.querySelector('.voice-dot').hidden=false;
+      if(hint)hint.textContent='正在聆听，请说出内容……';
+      voiceState={button:button,input:input,hint:hint,timer:setTimeout(function(){voiceStop(true);},4000)};
+    }
     function openDialog(title,content,action,onAction,options){
       closeDialog();lastFocus=document.activeElement;document.body.classList.add('modal-open');options=options||{};
       var cls='sheet'+(options.className?' '+options.className:'');
@@ -1147,7 +1408,7 @@
       layer.innerHTML='<div class="overlay"><section class="'+cls+'"'+attrs+' role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><div class="sheet-header"><h2 id="dialogTitle">'+esc(title)+'</h2><button type="button" class="sheet-close" data-close aria-label="关闭弹窗">×</button></div><div class="sheet-body">'+content+'</div>'+footer+actions+'</section></div>';
       layer.querySelector('[data-close]').focus();if(onAction)layer.querySelector('[data-confirm]').addEventListener('click',function(e){run(function(){return onAction(e.target);});});
     }
-    function closeDialog(){if(dialogCleanup){var cleanup=dialogCleanup;dialogCleanup=null;cleanup();}layer.innerHTML='';document.body.classList.remove('modal-open');if(lastFocus&&lastFocus.isConnected)lastFocus.focus();}
+    function closeDialog(){voiceStop(false);if(dialogCleanup){var cleanup=dialogCleanup;dialogCleanup=null;cleanup();}layer.innerHTML='';document.body.classList.remove('modal-open');if(lastFocus&&lastFocus.isConnected)lastFocus.focus();}
     function scan(){location.href=scanUrl('task',id);}
     async function preview(itemId,index){var fileInfo=get(id).attachments[itemId][index],file=await mediaStore('get',fileInfo.key);if(!file)throw new Error('附件不可用，请重新拍摄');var url=URL.createObjectURL(file);objectUrls.push(url);openDialog('现场'+(fileInfo.type.startsWith('video/')?'视频':'照片'),fileInfo.type.startsWith('video/')?'<video class="preview-media" controls playsinline src="'+url+'"></video>':'<img class="preview-media" alt="现场照片" src="'+url+'">');}
     async function previewDisposal(itemId,index){var fileInfo=(handling(get(id),itemId).media||[])[index];if(!fileInfo)throw new Error('处置材料不可用，请重新上传');var file=await mediaStore('get',fileInfo.key);if(!file)throw new Error('处置材料不可用，请重新上传');var url=URL.createObjectURL(file);objectUrls.push(url);var video=(fileInfo.type||'').startsWith('video/');openDialog('处置'+(video?'视频':'照片'),video?'<video class="preview-media" controls playsinline src="'+url+'"></video>':'<img class="preview-media" alt="处置材料" src="'+url+'">');}
@@ -1158,24 +1419,134 @@
         closeDialog();render();openItemSheet(itemId);toast('附件已删除');
       });
     }
-    async function repair(itemId,materialsReady){
-      task=get(id);assertHandling(task,itemId);if(activeRepair(task,itemId))throw new Error('该异常已有报修单，请勿重复报修');var a=task.answers[itemId]||{},files=task.attachments[itemId]||[],item=items(task).find(function(x){return x.id===itemId;});if(!materialsReady)return issueForm(itemId,true);if(!files.length||!a)throw new Error('请先在维护项目中补充现场材料');
-      for(var f=0;f<files.length;f++)if(!await mediaStore('get',files[f].key))throw new Error('现场附件不可用，请重新补充后报修');
-      var remarkField=layer.querySelector('[data-item="'+itemId+'"] [data-remark]'),remark=String(remarkField?remarkField.value:a.remark||'').trim();
-      if(!remark){if(remarkField){remarkField.focus();remarkField.classList.add('error-target');setTimeout(function(){remarkField.classList.remove('error-target');},2500);throw new Error('请填写异常说明后再报修');}throw new Error('请先在维护项目中补充异常说明后再报修');}
-      var check=items(task).find(function(x){return x.id===itemId;}),photos=files.filter(function(f){return String(f.type||'').indexOf('video/')!==0;}).length,videos=files.length-photos;
-      openDialog('确认发起报修','<div class="info-list">'+info('车辆',task.network)+info('检查项',(check.system?check.system+' · ':'')+check.name)+info('现场材料',files.length+' 份'+(videos?'（照片 '+photos+' · 视频 '+videos+'）':''))+'</div><label class="field"><span>故障描述</span></label><p class="issue-preserve">'+esc(remark)+'</p><div class="notice">报修不结束维护任务，请继续完成其他检查项；实际修复后通过“填写作业记录”关闭异常。</div>','确认报修',async function(button){
-        button.disabled=true;
-        try{await updateIssue(itemId,function(t){if(activeRepair(t,itemId))throw new Error('该异常已有报修单，请勿重复提交');if(JSON.stringify(t.attachments[itemId]||[])!==JSON.stringify(files))throw new Error('现场材料已变化，请重新发起报修');var previous=t.repairs[itemId];if(previous){t.repairHistory=t.repairHistory||{};(t.repairHistory[itemId]||(t.repairHistory[itemId]=[])).push(previous);}t.repairs[itemId]={no:'BX-'+Date.now(),description:remark,createdAt:stamp(),vehicle:t.network,taskId:id,status:'submitted',reporter:actor.name,mediaKeys:files.map(function(f){return f.key;})};logIssue(t,itemId,'reported','发起报修',t.repairs[itemId].no+'：'+remark,'');});closeDialog();render();toast('报修已提交，修复后可填写作业记录');}catch(e){button.disabled=false;throw e;}
+    // 同一检查项仅允许上报一次报修单和一次动态运维工单，已上报后不再提供对应入口。
+    function repairReported(t,itemId){return !!((t.repairs||{})[itemId]||((t.repairHistory||{})[itemId]||[]).length);}
+    function dynamicReported(itemId){return (dynamicAll()||[]).some(function(order){return String(order.sourceTaskId)===String(id)&&String(order.sourceItemId)===String(itemId);});}
+    // 报修入口统一走上报弹窗：问题描述必填、现场材料选填，单步提交生成报修单。
+    function repair(itemId){openReportForm(itemId,'repair');}
+    // 统一上报弹窗：动态运维与故障报修共用基础信息、问题描述（必填+语音）和现场材料，仅提交结果不同。
+    function openReportForm(itemId,kind){
+      task=get(id);
+      var x=items(task).find(function(item){return item.id===itemId;});
+      if(!x)throw new Error('维护项目不存在');
+      var dynamic=kind==='dynamic';
+      if(dynamic)assertOwner(task,true);else assertHandling(task,itemId);
+      if(dynamic&&dynamicReported(itemId))throw new Error('该检查项已上报过动态运维工单，请勿重复上报');
+      if(!dynamic&&repairReported(task,itemId))throw new Error('该检查项已上报过报修单，请勿重复上报');
+      var network=task.network||'',part=(x.part||x.name||'').trim(),picked=[];
+      var existing=dynamic?[]:(task.attachments[itemId]||[]);
+      var noteValue=dynamic?'':String((task.answers[itemId]||{}).remark||'');
+      var expected=dynamic?null:JSON.stringify({h:handling(task,itemId),r:task.repairs[itemId]||null,a:task.attachments[itemId]||[]});
+      var vehicle=[task.plate,network].filter(Boolean).join(' · ');
+      var location=[x.system,x.part,x.partNumber||x.partNo].filter(Boolean).join(' · ');
+      var submitLabel=dynamic?'提交工单':'提交报修';
+      function release(){picked.forEach(function(file){URL.revokeObjectURL(file.url);});picked=[];}
+      function renderPicked(){
+        var grid=document.getElementById('reportMediaGrid');if(!grid)return;
+        grid.innerHTML=picked.map(function(file,index){
+          var video=file.file.type.indexOf('video/')===0;
+          return '<div class="media-tile">'+(video?'<video muted playsinline preload="metadata" src="'+file.url+'"></video>':'<img alt="待提交现场照片" src="'+file.url+'">')+'<span class="media-kind">'+(video?'视频':'照片')+'</span><button type="button" class="media-delete" data-report-remove="'+index+'" aria-label="移除现场材料">×</button></div>';
+        }).join('');
+      }
+      var savedMedia=existing.length?'<div class="field"><span>已记录现场材料 <span class="optional">随本次提交</span></span><div class="media-grid">'+existing.map(function(file){
+        return '<div class="media-tile">'+(String(file.type||'').startsWith('video/')?'<video muted playsinline preload="metadata" data-media-key="'+esc(file.key)+'"></video>':'<img alt="已记录现场照片" data-media-key="'+esc(file.key)+'">')+'</div>';
+      }).join('')+'</div></div>':'';
+      var content='<div class="report-form"><div class="report-base info-list">'+
+        info('车辆',vehicle)+
+        info('所属系统-检查部件-件号',location)+
+        info('检查项',x.name)+
+        '</div>'+
+        '<label class="field"><span><b class="required">*</b>问题描述</span><div class="voice-field"><textarea id="reportNote" aria-label="问题描述" maxlength="500" rows="4" placeholder="说明现场发现的问题和需要的处置">'+esc(noteValue)+'</textarea>'+voiceButtonHtml('reportNote','问题描述','现场发现部件存在异常，需检查后处置')+'</div><p class="field-hint voice-hint">点击语音按钮，说出内容即可自动填入</p></label>'+
+        savedMedia+
+        '<div class="field"><span>现场照片 / 视频 <span class="optional">选填</span></span><div class="capture-actions">'+
+        '<label class="capture-label">'+icon('camera')+'上传照片<input class="capture-input" type="file" accept="'+IMAGE_ACCEPT+'" multiple data-report-capture="photo" aria-label="上传照片"></label>'+
+        '<label class="capture-label">'+icon('video')+'上传视频<input class="capture-input" type="file" accept="video/*" multiple data-report-capture="video" aria-label="上传视频"></label>'+
+        '</div><div class="media-grid" id="reportMediaGrid"></div></div>'+
+        '<p class="field-hint">'+(dynamic?'提交后生成待处理动态运维工单，不改变当前检查结果。':'提交后生成报修单并标记已报修，不结束维护任务，不改变检查结果。')+'</p></div>';
+      openDialog(dynamic?'上报动态运维':'故障报修',content,submitLabel,async function(button){
+        var field=document.getElementById('reportNote'),note=field?field.value.trim():'';
+        if(!note){
+          if(field){field.focus();field.classList.add('error-target');setTimeout(function(){field.classList.remove('error-target');},2500);}
+          toast('请填写问题描述');
+          return;
+        }
+        if(note.length>500){toast('问题描述最多填写500字');return;}
+        button.disabled=true;button.textContent='提交中…';
+        var uploaded=[],committed=false;
+        try{
+          if(dynamic){
+            if(dynamicReported(itemId))throw new Error('该检查项已上报过动态运维工单，请勿重复上报');
+            var order=await createDynamic({network:network,part:part,action:'调整',description:note,sourceTaskId:id,sourceItemId:itemId,files:picked.map(function(file){return file.file;})});
+            committed=true;closeDialog();render();openItemSheet(itemId);toast('运维工单已上报 · '+(order.orderNo||order.id));
+            return;
+          }
+          for(var f=0;f<existing.length;f++)if(!await mediaStore('get',existing[f].key))throw new Error('已记录的现场材料不可用，请重新上传后再提交');
+          var media=[];
+          for(var i=0;i<picked.length;i++){var file=picked[i].file,key=id+'-'+itemId+'-repair-'+Date.now()+'-'+Math.random().toString(36).slice(2);await mediaStore('put',key,file);uploaded.push(key);media.push({key:key,type:file.type,name:file.name});}
+          var all=existing.concat(media);
+          await updateIssue(itemId,function(t){
+            if(repairReported(t,itemId))throw new Error('该检查项已上报过报修单，请勿重复上报');
+            if(JSON.stringify({h:handling(t,itemId),r:t.repairs[itemId]||null,a:t.attachments[itemId]||[]})!==expected)throw new Error('异常信息已变化，请关闭后重新核对');
+            var at=stamp(),previous=t.repairs[itemId];
+            if(previous){t.repairHistory=t.repairHistory||{};(t.repairHistory[itemId]||(t.repairHistory[itemId]=[])).push(previous);}
+            if(media.length)t.attachments[itemId]=all;
+            t.answers[itemId].remark=note;
+            t.repairs[itemId]={no:'BX-'+Date.now(),description:note,createdAt:at,vehicle:t.network,taskId:id,status:'submitted',reporter:actor.name,mediaKeys:all.map(function(item){return item.key;})};
+            logIssue(t,itemId,'reported','发起报修',t.repairs[itemId].no+'：'+note,'');
+          });
+          committed=true;closeDialog();render();openItemSheet(itemId);toast('报修已提交，修复后可填写作业记录');
+        }catch(error){
+          if(!committed)for(var n=0;n<uploaded.length;n++){try{await mediaStore('delete',uploaded[n]);}catch(ignore){}}
+          button.disabled=false;button.textContent=submitLabel;throw error;
+        }
+      });
+      hydrate(layer);dialogCleanup=release;
+      layer.querySelectorAll('[data-report-capture]').forEach(function(input){
+        input.addEventListener('change',function(){
+          var captureKind=input.dataset.reportCapture;
+          Array.from(input.files||[]).forEach(function(file){
+            if(picked.length>=6){toast('最多添加 6 份现场材料');return;}
+            var type=String(file.type||'');
+            if(captureKind==='video'?type.indexOf('video/')!==0:type.indexOf('image/')!==0){toast('请选择对应的照片或视频');return;}
+            var image=captureKind==='photo'?asImage(file):file;
+            if(!image){toast('请选择对应的照片或视频');return;}
+            picked.push({file:image,url:URL.createObjectURL(image)});
+          });
+          input.value='';renderPicked();
+        });
+      });
+      var grid=document.getElementById('reportMediaGrid');
+      if(grid)grid.addEventListener('click',function(event){
+        var button=event.target.closest('[data-report-remove]');if(!button)return;
+        var index=Number(button.dataset.reportRemove);
+        URL.revokeObjectURL(picked[index].url);picked.splice(index,1);renderPicked();
       });
     }
+    // 兼容原入口：动态运维与报修均进入统一上报弹窗。
+    function openDynamicReport(itemId){openReportForm(itemId,'dynamic');}
+    // 过程记录弹窗：作业、报修、复检与处置历史合并展示，计数口径与检查项详情一致。
     function showIssueHistory(itemId){
-      task=get(id);var x=items(task).find(function(x){return x.id===itemId;}),h=handling(task,itemId),r=task.repairs[itemId],a=task.answers[itemId]||{},reporter=a.reportedBy||task.executor,reportedAt=a.reportedAt||'';
-      openDialog('异常处置记录','<p>'+esc(x.part)+' · '+esc(x.name)+'</p><p class="field-hint">来源任务：'+esc(id)+'</p><p class="field-hint">上报人：'+esc(reporter)+(reportedAt?' · 上报时间：'+esc(reportedAt):'')+'</p>'+((h.history||[]).length?'<ol class="issue-timeline">'+h.history.slice().reverse().map(function(log){return '<li><strong>'+esc(log.action)+(log.measure?' · '+esc(log.measure):'')+'</strong>'+(log.note?'<p>'+esc(log.note)+'</p>':'')+'<small>记录人：'+esc(log.actor)+' · 时间：'+esc(log.at)+'</small></li>';}).join('')+'</ol>':r?'<div class="notice">已关联报修单 '+esc(r.no)+'，尚无后续处置记录。</div>':'<div class="issue-empty"><p>尚无处置记录，请逐项处理异常。</p></div>'));
+      task=get(id);var x=items(task).find(function(item){return item.id===itemId;}),h=handling(task,itemId),r=task.repairs[itemId],a=task.answers[itemId]||{},reporter=a.reportedBy||task.executor,reportedAt=a.reportedAt||'',records=disposalRecords(task,x);
+      openDialog('过程记录（'+records.length+'）','<p>'+esc(x.part)+' · '+esc(x.name)+'</p><p class="field-hint">来源任务：'+esc(id)+'</p><p class="field-hint">上报人：'+esc(reporter)+(reportedAt?' · 上报时间：'+esc(reportedAt):'')+'</p>'+(records.length?'<ol class="issue-timeline disposal-timeline" data-issue="'+esc(itemId)+'">'+records.map(function(rec){return disposalRecordHtml(task,x,rec);}).join('')+'</ol>':r?'<div class="notice">已关联报修单 '+esc(r.no)+'，尚无后续过程记录。</div>':'<div class="issue-empty"><p>尚无过程记录，请逐项处理异常。</p></div>'));
     }
-    function showRepair(itemId){
-      task=get(id);var r=task.repairs[itemId];if(!r)throw new Error('未找到关联报修单');
+    function showRepair(itemId,repairNo){
+      task=get(id);var r=[].concat((task.repairHistory||{})[itemId]||[],task.repairs[itemId]||[]).find(function(repair){return !repairNo||repair.no===repairNo;});if(!r)throw new Error('未找到关联报修单');
       openDialog('关联报修单','<div class="info-list">'+info('报修单号',r.no)+info('车辆',r.vehicle)+info('报修时间',r.createdAt)+info('报修人',r.reporter||task.executor)+info('处理状态',{repaired:'已记录修复结果',cancelled:'已取消','not-fixed':'未修复'}[r.status]||'已报修，待填写作业记录')+'</div><label class="field"><span>故障描述</span></label><p class="issue-preserve">'+esc(r.description)+'</p>'+(r.outcome?'<label class="field"><span>维修反馈</span></label><p class="issue-preserve">'+esc(r.outcome)+'</p>':'')+'<p class="field-hint">报修记录为原型本地记录，尚未接入维修服务。</p>');
+    }
+    function viewDynamic(orderId,itemId){
+      var order=get(orderId);
+      if(!order||order.projectId!==project.id||order.sourceTaskId!==id||order.sourceItemId!==itemId)throw new Error('未找到当前检查项关联的动态工单');
+      var returnUrl=new URL(location.href);returnUrl.searchParams.set('item',itemId);returnUrl.searchParams.set('tab',activeTab);
+      location.href='maintenance-dynamic-order-detail.html?id='+encodeURIComponent(orderId)+'&role='+encodeURIComponent(role)+'&returnUrl='+encodeURIComponent(returnUrl.href);
+    }
+    async function previewReport(itemId,button){
+      var current=get(id),report=button.dataset.reportKind==='dynamic'?get(button.dataset.reportId):[].concat((current.repairHistory||{})[itemId]||[],current.repairs[itemId]||[]).find(function(r){return r.no===button.dataset.reportId;});
+      if(!report||button.dataset.reportKind==='dynamic'&&(report.projectId!==project.id||report.sourceTaskId!==id||report.sourceItemId!==itemId))throw new Error('未找到当前检查项关联的材料');
+      var files=button.dataset.reportKind==='dynamic'?(report.reportMedia||[]):(report.media||(current.attachments[itemId]||[]).filter(function(f){return (report.mediaKeys||[]).indexOf(f.key)>-1;}));
+      var fileInfo=files.find(function(f){return f.key===button.dataset.reportPreview;}),file=fileInfo&&await mediaStore('get',fileInfo.key);
+      if(!file)throw new Error('现场材料不可用');
+      var url=URL.createObjectURL(file);objectUrls.push(url);var video=(fileInfo.type||'').startsWith('video/');
+      openDialog('现场'+(video?'视频':'照片'),video?'<video class="preview-media" controls playsinline src="'+url+'"></video>':'<img class="preview-media" alt="现场照片" src="'+url+'">');
     }
     function assertWork(t,itemId){
       var a=t.answers[itemId]||{},x=items(t).find(function(item){return item.id===itemId;});
@@ -1183,17 +1554,8 @@
       if(a.result==='abnormal')assertHandling(t,itemId);else{assertOwner(t,true);if(!a.result&&!isExecutionItem(x))throw new Error('请先记录检查结果');}
     }
     function workMediaHtml(media){return (media||[]).map(function(f){var video=(f.type||'').startsWith('video/');return '<button type="button" class="issue-media" data-work-preview="'+esc(f.key)+'" aria-label="查看作业'+(video?'视频':'图片')+'">'+icon(video?'video':'camera')+'作业'+(video?'视频':'图片')+'</button>';}).join('');}
-    function workSummary(t,x){
-      var record=workRecord(t,x.id);if(!record)return '';
-      var count=((t.workRecords||{})[x.id]||[]).length;
-      var selfCheck=checkMode(x)==='self'&&record.recovered===null;
-      var state=selfCheck?(hasRecheckPassed(t,x)?'异常已恢复':'异常未恢复，待单项复检'):(record.completion==='completed'?'已完成':'未完成')+(record.recovered===true?' · 已恢复标准':record.recovered===false?' · 未恢复标准':'');
-      return '<section class="work-record-summary" data-work-item="'+esc(x.id)+'"><div class="work-record-heading"><b>作业记录（'+count+'）</b><button type="button" class="issue-text-button" data-work-history="'+esc(x.id)+'">查看记录</button></div><p>'+esc(record.action)+' · '+state+'</p>'+(record.note?'<p>'+esc(record.note)+'</p>':'')+(record.reason?'<p>未完成原因：'+esc(record.reason)+'</p>':'')+'<div class="issue-media-list">'+workMediaHtml(record.media)+'</div><small>'+esc(record.actor)+' · '+esc(record.at)+'</small></section>';
-    }
     function showWorkHistory(itemId){
-      task=get(id);var x=items(task).find(function(item){return item.id===itemId;}),records=(task.workRecords||{})[itemId]||[];
-      if(!records.length){showIssueHistory(itemId);return;}
-      openDialog('作业记录（'+records.length+'）','<p>'+esc(x.part)+' · '+esc(x.name)+'</p><ol class="issue-timeline" data-work-item="'+esc(itemId)+'">'+records.slice().reverse().map(function(record){return '<li><strong>'+esc(record.action)+' · '+(record.completion==='completed'?'已完成':'未完成')+'</strong><p>'+esc(record.source)+(record.recovered===true?' · 已恢复标准':record.recovered===false?' · 未恢复标准':'')+'</p>'+(record.note?'<p>'+esc(record.note)+'</p>':'')+(record.reason?'<p>未完成原因：'+esc(record.reason)+'</p>':'')+'<div class="issue-media-list">'+workMediaHtml(record.media)+'</div><small>'+esc(record.actor)+' · '+esc(record.at)+'</small></li>';}).join('')+'</ol>');
+      showIssueHistory(itemId);
     }
     async function previewWork(itemId,key){
       var records=(get(id).workRecords||{})[itemId]||[],fileInfo=records.flatMap(function(record){return record.media||[];}).find(function(file){return file.key===key;});
@@ -1204,7 +1566,7 @@
     async function workForm(itemId,options){
       options=options||{};task=get(id);assertWork(task,itemId);
       var check=items(task).find(function(x){return x.id===itemId;}),a=task.answers[itemId]||{},abnormal=a.result==='abnormal'||options.abnormal,picked=[];
-      var source=isExecutionItem(check)?'周期计划':abnormal?'检查发现问题':'检查后维护',prior=workRecord(task,itemId),selfCheck=checkMode(check)==='self';
+      var source=task.workOrderType==='dynamic'?'动态运维':isExecutionItem(check)?'周期计划':abnormal?'检查发现问题':'检查后维护',prior=workRecord(task,itemId),selfCheck=checkMode(check)==='self';
       var defaultAction=isExecutionItem(check)?check.actionType:prior&&prior.action;
       if(!MEASURES.includes(defaultAction)){var configured=String(check.disposition||'').split('/');defaultAction=configured.length===1&&MEASURES.includes(configured[0])&&configured[0]!=='无'?configured[0]:'';}
       var expected=JSON.stringify({answer:a,work:(task.workRecords||{})[itemId]||[],handling:handling(task,itemId),repair:task.repairs[itemId]||null});
@@ -1264,31 +1626,7 @@
 
     async function issueForm(itemId,forRepair,options){
       if(!forRepair)return workForm(itemId,options);
-      task=get(id);assertHandling(task,itemId);
-      var expected=JSON.stringify({h:handling(task,itemId),r:task.repairs[itemId]||null});
-      var a=task.answers[itemId],check=items(task).find(function(x){return x.id===itemId;}),picked=[],existing=task.attachments[itemId]||[];
-      var noteLabel='异常说明',mediaLabel='现场照片 / 视频';
-      function release(){picked.forEach(function(p){URL.revokeObjectURL(p.url);});picked=[];}
-      function renderPicked(){var grid=document.getElementById('disposalMediaGrid');if(!grid)return;grid.innerHTML=picked.map(function(p,n){var video=p.file.type.indexOf('video/')===0;return '<div class="media-tile">'+(video?'<video muted playsinline preload="metadata" src="'+p.url+'"></video>':'<img alt="待保存照片" src="'+p.url+'">')+'<span class="media-kind">'+(video?'视频':'照片')+'</span><button type="button" class="media-delete" data-disposal-remove="'+n+'" aria-label="移除待保存材料">×</button></div>';}).join('');}
-      var savedMedia=existing.length?'<div class="field"><span>已记录现场材料</span><div class="media-grid">'+existing.map(function(f){return '<div class="media-tile">'+((f.type||'').startsWith('video/')?'<video muted playsinline preload="metadata" data-media-key="'+esc(f.key)+'"></video>':'<img alt="已记录现场照片" data-media-key="'+esc(f.key)+'">')+'</div>';}).join('')+'</div></div>':'';
-      openDialog('补充报修信息','<p>'+esc(check.name)+'</p>'+
-        '<label class="field"><span>'+'<b class="required">*</b>'+noteLabel+''+'</span><textarea id="issueNote" aria-label="'+noteLabel+'" maxlength="500" placeholder="'+'描述需要维修的问题'+'">'+esc(a.remark||'')+'</textarea></label>'+savedMedia+
-        '<div class="field"><span>'+'<b class="required">*</b>'+mediaLabel+''+'</span><div class="capture-actions"><label class="capture-label">'+icon('camera')+'上传照片<input class="capture-input" type="file" accept="'+IMAGE_ACCEPT+'" multiple data-disposal-capture="photo" aria-label="上传照片"></label><label class="capture-label">'+icon('video')+'上传视频<input class="capture-input" type="file" accept="video/*" multiple data-disposal-capture="video" aria-label="上传视频"></label></div><div class="media-grid disposal-grid" id="disposalMediaGrid"></div></div>'+'<p class="field-hint">现场材料和异常说明必填，补充后核对报修信息。</p>','下一步：确认报修',async function(button){
-          var note=document.getElementById('issueNote').value.trim();
-          if(!note){toast('请填写异常说明');document.getElementById('issueNote').focus();return;}
-          if(!existing.length&&!picked.length){toast('请补充现场照片或视频');return;}
-          if(note.length>500){toast('说明最多填写500字');return;}
-          button.disabled=true;var uploaded=[],committed=false;
-          try{
-            var media=[];
-            for(var i=0;i<picked.length;i++){var file=picked[i].file,key=id+'-'+itemId+'-'+'repair'+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);await mediaStore('put',key,file);uploaded.push(key);media.push({key:key,type:file.type,name:file.name});}
-              task=await transact(id,function(t){assertHandling(t,itemId);if(JSON.stringify({h:handling(t,itemId),r:t.repairs[itemId]||null})!==expected||JSON.stringify(t.attachments[itemId]||[])!==JSON.stringify(existing))throw new Error('异常信息已变化，请重新核对');t.answers[itemId].remark=note;t.attachments[itemId]=existing.concat(media);t.savedAt=stamp();});
-              committed=true;closeDialog();render();await repair(itemId,true);return;
-          }catch(e){if(!committed)for(var n=0;n<uploaded.length;n++){try{await mediaStore('delete',uploaded[n]);}catch(x){}}button.disabled=false;throw e;}
-        });
-      hydrate(layer);dialogCleanup=release;
-      layer.querySelectorAll('[data-disposal-capture]').forEach(function(input){input.addEventListener('change',function(){var kind=input.dataset.disposalCapture;Array.from(input.files||[]).forEach(function(file){if(kind==='video'){if(!String(file.type||'').startsWith('video/')){toast('请选择对应的照片或视频');return;}picked.push({file:file,url:URL.createObjectURL(file)});return;}var image=asImage(file);if(!image){toast('请选择对应的照片或视频');return;}picked.push({file:image,url:URL.createObjectURL(image)});});input.value='';renderPicked();});});
-      document.getElementById('disposalMediaGrid').addEventListener('click',function(e){var b=e.target.closest('[data-disposal-remove]');if(!b)return;var n=Number(b.dataset.disposalRemove);URL.revokeObjectURL(picked[n].url);picked.splice(n,1);renderPicked();});
+      return openReportForm(itemId,'repair');
     }
     async function onClick(e){
       var b=e.target.closest('button');if(!b||b.disabled)return;var card=b.closest('[data-item],[data-issue]'),itemId=card&&(card.dataset.item||card.dataset.issue);
@@ -1296,6 +1634,8 @@
       if(b.hasAttribute('data-work-open'))return workForm(b.dataset.workOpen);
       if(b.hasAttribute('data-work-history'))return showWorkHistory(b.dataset.workHistory);
       if(b.hasAttribute('data-work-preview'))return previewWork(itemId,b.dataset.workPreview);
+      if(b.hasAttribute('data-report-preview'))return previewReport(itemId,b);
+      if(b.hasAttribute('data-view-dynamic'))return viewDynamic(b.dataset.viewDynamic,b.dataset.sourceItem);
       if(b.hasAttribute('data-detail-tab')){setTab(b.dataset.detailTab);}
       else if(b.hasAttribute('data-section')){setSection(b.dataset.section);}
       else if(b.hasAttribute('data-toggle-section')){var sectionKey=b.dataset.toggleSection;expanded[sectionKey]=!expanded[sectionKey];if(expanded[sectionKey]){activeSection=sectionKey;activeStage=sectionStage(sectionKey);if(sectionKey==='manual'&&zoneNames(task).indexOf(activeZone)<0)activeZone=firstIncompleteZone(task);}saveStage();render();}
@@ -1329,7 +1669,7 @@
       else if(b.hasAttribute('data-issue-preview'))await preview(itemId,Number(b.dataset.issuePreview));
       else if(b.hasAttribute('data-disposal-preview'))await previewDisposal(itemId,Number(b.dataset.disposalPreview));
       else if(b.hasAttribute('data-issue-history'))showIssueHistory(itemId);
-      else if(b.hasAttribute('data-view-repair'))showRepair(itemId);
+      else if(b.hasAttribute('data-view-repair'))showRepair(itemId,b.dataset.viewRepair);
       else if(b.hasAttribute('data-issue-repair'))await repair(itemId);
       else if(b.hasAttribute('data-issue-resolve'))await issueForm(itemId);
       else if(b.hasAttribute('data-next-unchecked')){nextUnchecked();}
@@ -1393,10 +1733,15 @@
       try{await update(function(t){if(!t.answers[itemId]||t.answers[itemId].result!=='abnormal')throw new Error('检查结果已变化');(t.attachments[itemId]||(t.attachments[itemId]=[])).push({key:key,type:file.type,name:file.name});},true);}catch(err){await mediaStore('delete',key);throw err;}
       render();openItemSheet(itemId);toast('现场材料已保存');
     });});
+    function closeMoreMenus(){layer.querySelectorAll('[data-more-menu]').forEach(function(menu){menu.hidden=true;});layer.querySelectorAll('[data-more-actions]').forEach(function(button){button.setAttribute('aria-expanded','false');});}
     layer.addEventListener('click',function(e){run(async function(){
       var b=e.target.closest('button');
+      if(!e.target.closest('[data-more-menu]')&&!e.target.closest('[data-more-actions]'))closeMoreMenus();
       if(e.target.classList.contains('overlay')||(b&&b.hasAttribute('data-close'))){closeDialog();return;}
-      var card=e.target.closest('[data-item],[data-self-sheet]'),iid=card&&(card.dataset.item||card.dataset.selfSheet);
+      if(b&&b.hasAttribute('data-voice-input')){voiceToggle(b);return;}
+      var card=e.target.closest('[data-item],[data-self-sheet],[data-issue]'),iid=card&&(card.dataset.item||card.dataset.selfSheet||card.dataset.issue);
+      if(b&&b.hasAttribute('data-report-preview')){await previewReport(iid,b);return;}
+      if(b&&b.hasAttribute('data-view-dynamic')){viewDynamic(b.dataset.viewDynamic,b.dataset.sourceItem);return;}
       if(b&&b.hasAttribute('data-execution-quick')){await quickCompleteExecution(b.dataset.executionQuick);closeDialog();return;}
       if(b&&b.hasAttribute('data-work-open')){await workForm(b.dataset.workOpen,{reopen:!!b.closest('[data-item]')});return;}
       if(b&&b.hasAttribute('data-work-history')){showWorkHistory(b.dataset.workHistory);return;}
@@ -1405,11 +1750,15 @@
       if(b&&b.hasAttribute('data-clear-filter')){filter='all';query='';closeDialog();var cz=firstMatchingZone(task);if(cz&&cz!==activeZone)setStage('manual',cz);else render();return;}
       if(b&&b.hasAttribute('data-preview')){await preview(iid,Number(b.dataset.preview));return;}
       if(b&&b.hasAttribute('data-delete-media')){await deleteMedia(iid,Number(b.dataset.deleteMedia));return;}
+      if(b&&b.hasAttribute('data-execution-repair')){await startExecutionRepair(b.dataset.executionRepair);return;}
+      if(b&&b.hasAttribute('data-more-actions')){var moreMenu=layer.querySelector('[data-more-menu]'),moreOpen=!!(moreMenu&&moreMenu.hidden);closeMoreMenus();if(moreMenu&&moreOpen){moreMenu.hidden=false;b.setAttribute('aria-expanded','true');}return;}
+      if(b&&b.hasAttribute('data-more-repair')){closeMoreMenus();if(b.dataset.moreRepair==='execution')await startExecutionRepair(iid);else await repair(iid);return;}
+      if(b&&b.hasAttribute('data-more-dynamic')){closeMoreMenus();openDynamicReport(b.dataset.moreDynamic);return;}
       if(b&&b.hasAttribute('data-repair')){await repair(iid);return;}
       if(b&&b.hasAttribute('data-edit-result')){openResultChange(b.dataset.editResult);return;}
       if(b&&b.hasAttribute('data-issue-resolve')){await issueForm(iid,false,{reopen:!!b.closest('[data-item]')});return;}
       if(b&&b.hasAttribute('data-issue-history')){showIssueHistory(iid);return;}
-      if(b&&b.hasAttribute('data-view-repair')){showRepair(iid);return;}
+      if(b&&b.hasAttribute('data-view-repair')){showRepair(iid,b.dataset.viewRepair);return;}
       if(b&&b.hasAttribute('data-disposal-preview')){await previewDisposal(iid,Number(b.dataset.disposalPreview));return;}
       if(b&&b.hasAttribute('data-self-recheck')){await runSelfRecheck(b.dataset.selfRecheck);return;}
       if(b&&b.hasAttribute('data-recheck-history')){showRecheckHistory(b.dataset.recheckHistory);return;}
@@ -1447,8 +1796,9 @@
       if(pager&&pager.offsetParent!==null&&!layer.children.length&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!e.target.matches('input,textarea,select')){e.preventDefault();goZone(e.key==='ArrowRight'?1:-1);}
     });
     document.addEventListener('keydown',function(e){if(!layer.children.length)return;if(e.key==='Escape'){closeDialog();return;}if(e.key==='Tab'){var focus=Array.from(layer.querySelectorAll('button,a,input,textarea,select')).filter(function(n){return !n.disabled&&n.offsetParent!==null;}),first=focus[0],last=focus[focus.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
-    window.addEventListener('storage',function(e){if(e.key===KEY){var preserve=!!layer.querySelector('#workAction,#actualMeasure,#repairDescription,#issueNote');if(!preserve)closeDialog();render();if(preserve)toast('异常处置状态已变化，保存前将重新校验');}});window.addEventListener('resize',updateStickyOffsets);window.addEventListener('pagehide',revoke);window.addEventListener('pageshow',function(e){if(e.persisted)render();});
+    window.addEventListener('storage',function(e){if(e.key===KEY){var preserve=!!layer.querySelector('#workAction,#actualMeasure,#repairDescription,#reportNote');if(!preserve)closeDialog();render();if(preserve)toast('异常处置状态已变化，保存前将重新校验');}});window.addEventListener('resize',updateStickyOffsets);window.addEventListener('pagehide',revoke);window.addEventListener('pageshow',function(e){if(e.persisted)render();});
     setInterval(function(){var fresh=get(id);if(fresh.status!==task.status){closeDialog();render();}},15000);render();
+    if(!standalone&&focusItem&&items(task).some(function(x){return x.id===focusItem;}))openItemSheet(focusItem);
     if(params.get('scanResult')==='1'&&verification){
       if(!task.ownerId)run(async function(){await startWithVerification(verification);setTab('work',false);render();toast('车辆核验通过，任务已开始');});
       else setTimeout(function(){toast('车辆核验通过');},0);
@@ -1457,7 +1807,7 @@
   document.addEventListener('DOMContentLoaded',function(){
     var page=document.body.dataset.page;
     if(page==='today')return;
-    if(['scan','vehicle-tasks','materials'].includes(page))return;
+    if(['scan','vehicle-tasks','materials','dynamic-orders','dynamic-order-detail'].includes(page))return;
     if(!['project-manager','safety-officer'].includes(role)){capsule('日常维护任务',function(){location.href='city-steward-home.html?choose=1';});var el=document.getElementById('detailRoot')||document.getElementById('taskList');el.innerHTML='<div class="empty"><p>当前角色没有日常维护任务权限</p><a href="city-steward-home.html?choose=1">选择工作角色</a></div>';var bar=document.getElementById('actionBar');if(bar)bar.hidden=true;var scanBtn=document.getElementById('scanBtn');if(scanBtn)scanBtn.hidden=true;return;}
     try{if(page==='issues')window.MaintenanceIssues.init();else if(page==='list')listInit();else if(page==='detail'||page==='issue-detail')detailInit();}catch(e){toast(e.message);}
   });

@@ -14,19 +14,19 @@
     return d.toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16);
   }
   var VEHICLES = {
-    'CW-SZ-02381': { plate: '粤B·A2381', projectId: 'sz-ns', lat: 22.53360, lng: 113.94540, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
-    'CW-SZ-05720': { plate: '粤B·C5720', projectId: 'sz-ns', lat: 22.54980, lng: 113.96050, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-2) },
-    'CW-SZ-01168': { plate: '粤B·E1168', projectId: 'sz-ns', lat: 22.53410, lng: 113.94570, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-3) },
-    'CW-SZ-08820': { plate: '粤B·F8820', projectId: 'sz-ns', lat: 22.53820, lng: 113.94920, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-4) },
-    'CW-SZ-06230': { plate: '粤B·G6230', projectId: 'sz-ns', lat: 22.57000, lng: 113.98000, onlineStatus: 'offline', operationStatus: 'unknown', lastLocatedAt: stamp(-120) },
-    'CW-SZ-03516': { plate: '粤B·H3516', projectId: 'sz-ns', lat: null, lng: null, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) },
-    'CW-SZ-08026': { plate: '粤B·J8026', projectId: 'sz-ns', lat: 22.53820, lng: 113.94920, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-1) },
-    'CW-GZ-99999': { plate: '粤A·X0001', projectId: 'gz-tianhe', lat: 23.13000, lng: 113.32000, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-5) },
+    '14234': { plate: '粤B·A2381', projectId: 'sz-ns', lat: 22.53360, lng: 113.94540, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
+    '14235': { plate: '粤B·C5720', projectId: 'sz-ns', lat: 22.54980, lng: 113.96050, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-2) },
+    '14236': { plate: '粤B·E1168', projectId: 'sz-ns', lat: 22.53410, lng: 113.94570, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-3) },
+    '14237': { plate: '粤B·F8820', projectId: 'sz-ns', lat: 22.53820, lng: 113.94920, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-4) },
+    '14238': { plate: '粤B·G6230', projectId: 'sz-ns', lat: 22.57000, lng: 113.98000, onlineStatus: 'offline', operationStatus: 'unknown', lastLocatedAt: stamp(-120) },
+    '14239': { plate: '粤B·H3516', projectId: 'sz-ns', lat: null, lng: null, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) },
+    '14240': { plate: '粤B·J8026', projectId: 'sz-ns', lat: 22.53820, lng: 113.94920, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-1) },
+    '99999': { plate: '粤A·X0001', projectId: 'gz-tianhe', lat: 23.13000, lng: 113.32000, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-5) },
     '11532': { plate: '沪AAB124', projectId: 'sz-ns', lat: 22.53300, lng: 113.94460, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
-    '11533': { plate: '沪AAB125', projectId: 'sz-ns', lat: 22.53350, lng: 113.94520, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
+    '11533': { plate: '沪AAB125', projectId: 'sz-ns', lat: 22.53350, lng: 113.94520, onlineStatus: 'online', operationStatus: 'idle', vehicleStatus: 'sleeping', lastLocatedAt: stamp(-1) },
     '11534': { plate: '沪AAB126', projectId: 'sz-ns', lat: 22.53370, lng: 113.94570, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-2) },
     '11535': { plate: '沪AAB127', projectId: 'sz-ns', lat: 22.53400, lng: 113.94610, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-1) },
-    '11536': { plate: '沪AAB128', projectId: 'sz-ns', lat: 22.53600, lng: 113.94800, onlineStatus: 'working', operationStatus: 'working', lastLocatedAt: stamp(-2) },
+    '11536': { plate: '沪AAB128', projectId: 'sz-ns', lat: 22.53600, lng: 113.94800, onlineStatus: 'working', operationStatus: 'working', vehicleStatus: 'charging', lastLocatedAt: stamp(-2) },
     '11537': { plate: '沪AAB129', projectId: 'sz-ns', lat: 22.53380, lng: 113.94530, onlineStatus: 'online', operationStatus: 'idle', lastLocatedAt: stamp(-3) },
     '11538': { plate: '沪AAB130', projectId: 'sz-ns', lat: 22.53390, lng: 113.94490, onlineStatus: 'online', operationStatus: 'working', lastLocatedAt: stamp(-1) },
     '11539': { plate: '沪AAB131', projectId: 'sz-ns', lat: 22.54100, lng: 113.95500, onlineStatus: 'offline', operationStatus: 'unknown', lastLocatedAt: stamp(-90) },
@@ -34,7 +34,7 @@
   };
   var user = mode === 'none' ? null : mode === 'far' ? USER_FAR : USER_NEAR;
   function validCoord(item) {
-    return !!item && isFinite(item.lat) && isFinite(item.lng) && !(Number(item.lat) === 0 && Number(item.lng) === 0);
+    return !!item && item.lat != null && item.lng != null && item.lat !== '' && item.lng !== '' && isFinite(item.lat) && isFinite(item.lng) && Math.abs(Number(item.lat)) <= 90 && Math.abs(Number(item.lng)) <= 180 && !(Number(item.lat) === 0 && Number(item.lng) === 0);
   }
   function distance(a, b) {
     if (!validCoord(a) || !validCoord(b)) return null;
@@ -59,9 +59,11 @@
       network: network || '',
       plate: vehicle ? vehicle.plate : '',
       onlineStatus: vehicle ? vehicle.onlineStatus : 'unknown',
+      vehicleStatus: vehicle ? vehicle.vehicleStatus || (vehicle.onlineStatus === 'working' ? 'online' : vehicle.onlineStatus) : '',
       operationStatus: vehicle ? vehicle.operationStatus : 'unknown',
       lastLocatedAt: vehicle ? vehicle.lastLocatedAt : '',
       stationState: 'unknown',
+      stationId: '',
       stationName: '',
       distance: null,
       distanceSource: 'none',
@@ -83,6 +85,7 @@
       result.distanceSource = 'current';
       var station = stationFor(vehicle, projectId);
       result.stationState = station.state;
+      result.stationId = station.station ? station.station.id : '';
       result.stationName = station.station ? station.station.name : '';
       if (station.state === 'unknown') result.reason = '站点未配置';
     } else if (vehicle.onlineStatus === 'offline' && lastValid) {
@@ -107,11 +110,20 @@
   }
   window.MAINTENANCE_LOCATION = {
     stations: STATIONS,
+    getProjectStations: function (projectId) { return STATIONS.filter(function (s) { return !projectId || s.projectId === projectId; }).map(function (s) { return { id: s.id, name: s.name, projectId: s.projectId }; }); },
     vehicles: VEHICLES,
     getVehicle: function (network) { return VEHICLES[network] || null; },
     getUserLocation: function () { return user; },
     getVehicleStatus: getVehicleStatus,
     checkDistance: checkDistance,
     distance: distance
+  };
+  // 原型接口适配层：正式环境替换 list(projectId) 为项目运维站查询接口。
+  window.MaintenanceStationService = window.MaintenanceStationService || {
+    list: function (projectId) {
+      return Promise.resolve(STATIONS.filter(function (s) { return s.projectId === projectId; }).map(function (s) {
+        return { id: s.id, name: s.name, projectId: s.projectId };
+      }));
+    }
   };
 })();

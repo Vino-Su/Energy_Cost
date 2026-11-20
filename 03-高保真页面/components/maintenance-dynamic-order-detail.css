@@ -1,0 +1,60 @@
+/* 动态运维工单简化详情：保留扫码开始与工具物料，聚焦工单内容、完成与报修。 */
+html{max-width:430px;margin:auto;background:#f5f5f5}
+body[data-page="dynamic-order-detail"]{color:#1f2329;background:#f5f5f5}
+body[data-page="dynamic-order-detail"] .dynamic-order-detail-page{min-height:100vh;padding:56px 0 calc(112px + env(safe-area-inset-bottom))}
+.dynamic-detail-chrome{position:sticky;top:56px;z-index:25;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.dynamic-detail-chrome .vehicle-identity{padding:12px 16px;border-bottom:0;align-items:flex-start}
+.dynamic-detail-chrome .identity-main{min-width:0}
+.dynamic-detail-chrome .identity-meta{flex-wrap:wrap}
+.dynamic-detail-chrome .identity-type{white-space:nowrap}
+.dynamic-detail-chrome .identity-plan{overflow-wrap:anywhere}
+.dynamic-detail-chrome .identity-actions{margin-top:2px}
+.dynamic-detail-chrome .tag{flex:none}
+.dynamic-detail-section{margin-top:8px;padding:16px;background:#fff}
+.dynamic-detail-section:first-child{margin-top:0}
+.dynamic-section-title{display:flex;align-items:center;gap:7px;margin:0 0 10px;font-size:15px;line-height:22px;font-weight:600}
+.dynamic-section-title::before{content:"";flex:none;width:3px;height:15px;border-radius:2px;background:#1677ff}
+.dynamic-info-row{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:start;gap:12px;padding:9px 0;border-bottom:1px solid #f0f1f2;font-size:14px;line-height:21px}
+.dynamic-info-row:last-child{padding-bottom:0;border-bottom:0}
+.dynamic-info-row>span:first-child{color:#86909c}
+.dynamic-info-row>span:last-child{color:#1f2329;overflow-wrap:anywhere;white-space:pre-wrap}
+.dynamic-repair-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.dynamic-repair-head .dynamic-section-title{margin:0}
+.dynamic-repair-status{flex:none;padding:2px 7px;border-radius:4px;background:#e6f4ff;color:#1677ff;font-size:12px;line-height:18px}
+.dynamic-repair-media{display:flex;flex-wrap:wrap;gap:8px}
+.dynamic-repair-media .issue-media{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:4px 8px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;color:#1677ff;font-size:12px}
+.dynamic-repair-media .issue-media svg{width:16px;height:16px}
+.dynamic-action-bar{position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:430px;z-index:30;background:#fff;border-top:1px solid #e5e6eb;box-shadow:0 -2px 12px rgba(31,35,41,.06);padding:8px 16px calc(12px + env(safe-area-inset-bottom))}
+.dynamic-action-bar .action-buttons{display:flex;gap:8px}
+.dynamic-action-bar .action-buttons button{flex:1;min-width:0}
+.dynamic-action-bar .action-buttons .secondary{flex:0 0 36%}
+.dynamic-action-bar .readonly-note{width:100%;text-align:center;font-size:12px;line-height:20px;color:#86909c;padding:10px 0}
+.dynamic-action-bar .action-hint{color:#86909c;font-size:12px;line-height:18px;text-align:center;margin-bottom:8px}
+/* 完成情况：开始后在正文常驻录入，说明与语音按钮同排展示，确认完成在卡片内提交 */
+.dynamic-complete-section{margin-top:8px}
+.complete-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.complete-section-head .dynamic-section-title{margin:0}
+.complete-optional{flex:none;font-size:12px;line-height:18px;color:#86909c}
+.dynamic-complete-section .field{margin-top:0}
+.dynamic-complete-section .field textarea{min-height:96px;padding:9px 12px;font-size:14px;line-height:21px}
+.dynamic-complete-section .field-hint{margin-top:8px}
+.dynamic-complete-section .notice{margin:0 0 12px}
+.complete-counter{margin-top:4px;text-align:right;font-size:12px;line-height:18px;color:#86909c}
+.dynamic-detail-empty{padding:72px 24px;text-align:center;color:#86909c}
+.dynamic-detail-empty svg{display:block;width:48px;height:48px;margin:0 auto 14px;color:#bfbfbf}
+.dynamic-detail-empty strong{display:block;color:#1f2329;font-size:15px;line-height:22px}
+.dynamic-detail-empty p{margin-top:6px;font-size:12px;line-height:19px}
+.dynamic-detail-empty a{display:inline-block;margin-top:18px;min-height:40px;line-height:40px;padding:0 18px;border-radius:8px;background:#1677ff;color:#fff;font-size:14px;text-decoration:none}
+/* 弹窗 */
+#dynamicDialogLayer .overlay{z-index:2000}
+#dynamicDialogLayer .sheet{max-width:430px}
+#dynamicDialogLayer .sheet-body{padding-top:2px}
+#dynamicDialogLayer .dynamic-info-list{margin-bottom:4px}
+#dynamicDialogLayer .dynamic-info-row{grid-template-columns:76px minmax(0,1fr)}
+#dynamicDialogLayer .field{margin-top:14px}
+#dynamicDialogLayer .field:first-child{margin-top:0}
+#dynamicDialogLayer .media-grid{margin-top:8px}
+#dynamicDialogLayer .media-grid:empty{display:none}
+#dynamicDialogLayer .capture-label{margin-top:8px}
+#dynamicDialogLayer .sheet-actions{margin-top:18px}
+@media(max-width:360px){.dynamic-detail-section{padding:14px 12px}.dynamic-info-row{grid-template-columns:76px minmax(0,1fr)}}

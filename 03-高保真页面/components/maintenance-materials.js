@@ -169,9 +169,8 @@
     });
   }
 
-  function todayData(tasks) {
-    var allToday = todayTasks(tasks);
-    var materialTasks = allToday.filter(function (task) { return taskMaterials(task).length > 0; });
+  function materialData(tasks) {
+    var materialTasks = tasks.filter(function (task) { return taskMaterials(task).length > 0; });
     var vehicleMap = {}, vehicles = [];
     materialTasks.forEach(function (task) {
       var key = task.network || task.plate || task.id;
@@ -182,8 +181,10 @@
       vehicleMap[key].tasks.push(task);
     });
     var aggregate = aggregateTasks(materialTasks);
-    return { allToday: allToday, tasks: materialTasks, vehicles: vehicles, aggregate: aggregate, summary: summarize(aggregate) };
+    return { allToday: tasks, tasks: materialTasks, vehicles: vehicles, aggregate: aggregate, summary: summarize(aggregate) };
   }
+
+  function todayData(tasks) { return materialData(todayTasks(tasks)); }
 
   function checkPermission() {
     var current = api();
@@ -424,27 +425,26 @@
 
   function tag(status, text) { return '<span class="tag ' + esc(status) + '">' + esc(text) + '</span>'; }
 
-  function renderTaskHero(task) {
+  function renderTaskHero(task, data) {
     var hero = document.getElementById('materialsHero');
-    hero.innerHTML = '<div class="material-hero-top"><span>' + esc(dateLabel()) + '</span><span>' + esc(project().name) + '</span></div>' +
-      '<div class="material-hero-kicker">任务作业准备</div>' +
-      '<div class="material-hero-title">' + esc(task.plan || '维护任务') + '</div>' +
+    hero.innerHTML = '<div class="material-hero-sub">当前任务：' + esc(task.plan || '维护任务') + ' · 仅统计该任务</div>' +
       '<div class="material-hero-sub">' + esc(task.plate || '未登记车牌') + ' · ' + esc(task.network || '未记录') + ' · ' + esc(task.vehicle || '未记录车型') + '</div>' +
-      '<div class="material-hero-foot"><span>' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + ' · 截止 ' + esc(task.deadline || '未记录') + '</span>' + tag(task.status, task.statusText) + '</div>';
+      '<div class="material-hero-foot"><span>' + esc(task.type || '') + ' · ' + esc(task.cycle || '') + ' · 截止 ' + esc(task.deadline || '未记录') + '</span>' + tag(task.status, task.statusText) + '</div>' + renderMetrics(data);
   }
 
-  function renderTodayHero(data) {
-    var hero = document.getElementById('materialsHero');
-    var scopeNote = state.scopeKeys === null ? '仅汇总本人今日未完成任务 · 不含他人与已完成任务' : '当前筛选：' + esc(state.scopeLabel) + ' · ' + state.scopeKeys.length + ' 辆车 · 仅统计该筛选范围';
-    hero.innerHTML = '<div class="material-hero-top"><span>' + esc(dateLabel()) + '</span><span>' + esc(project().name) + '</span></div>' +
-      '<div class="material-hero-title">' + (state.scopeKeys && state.scopeKeys.length === 1 ? '车辆作业准备' : '今日作业准备') + '</div>' +
-      '<div class="material-hero-sub">' + scopeNote + '</div>' +
-      '<div class="material-metrics">' +
+  function renderMetrics(data) {
+    return '<div class="material-metrics">' +
       '<div><strong>' + data.vehicles.length + '</strong><span>有物料车辆</span></div>' +
       '<div><strong>' + data.tasks.length + '</strong><span>任务</span></div>' +
       '<div><strong>' + data.aggregate.filter(function (item) { return item.category !== 'consumable'; }).length + '</strong><span>零部件项</span></div>' +
       '<div><strong>' + data.aggregate.filter(function (item) { return item.category === 'consumable'; }).length + '</strong><span>耗材项</span></div>' +
       '</div>';
+  }
+
+  function renderTodayHero(data) {
+    var hero = document.getElementById('materialsHero');
+    var scopeNote = state.scopeKeys === null ? '仅汇总本人今日未完成任务 · 不含他人与已完成任务' : '当前筛选：' + esc(state.scopeLabel) + ' · ' + state.scopeKeys.length + ' 辆车 · 仅统计该筛选范围';
+    hero.innerHTML = '<div class="material-hero-sub">' + scopeNote + '</div>' + renderMetrics(data);
   }
 
   function renderTools(tasks) {
@@ -454,10 +454,10 @@
       api().taskTools(task).forEach(function (name) { if (!seen[name]) { seen[name] = true; tools.push(name); } });
     });
     el.hidden = !tools.length;
-    el.innerHTML = '<h2>工具<span>' + (state.scope === 'today' ? tools.length + ' 项 · ' : '') + '开始检查前备齐</span></h2><div class="material-tools-list">' + tools.map(function (name) { return '<span>' + esc(name) + '</span>'; }).join('') + '</div>';
+    el.innerHTML = '<h2>工具<span>' + tools.length + ' 项 · 开始检查前备齐</span></h2><div class="material-tools-list">' + tools.map(function (name) { return '<span>' + esc(name) + '</span>'; }).join('') + '</div>';
   }
 
-  function renderTodayToolbar(data) {
+  function renderToolbar(data) {
     var toolbar = document.getElementById('materialsToolbar');
     toolbar.hidden = false;
     var chips = '<button type="button" class="material-chip' + (state.vehicle === 'all' ? ' active' : '') + '" data-vehicle-filter="all">全部车辆 <small>' + data.vehicles.length + '</small></button>' +
@@ -491,10 +491,11 @@
 
   function renderContent(data) {
     var content = document.getElementById('materialsContent');
-    if (state.scope === 'task') return;
     renderTools(data.allToday.filter(function (task) { return state.vehicle === 'all' || (task.network || task.plate || task.id) === state.vehicle; }));
     if (!data.tasks.length) {
-      if (state.scopeKeys !== null) {
+      if (state.scope === 'task') {
+        content.innerHTML = emptyBlock('当前任务无需领取物料', '该任务未配置更换配件或作业耗材。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回任务详情</a>');
+      } else if (state.scopeKeys !== null) {
         content.innerHTML = emptyBlock('当前筛选范围无需领取物料', data.allToday.length ? '当前任务均未配置更换配件或作业耗材。' : '当前筛选范围暂无本人未完成的维护任务。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回调整筛选</a>');
       } else {
         content.innerHTML = emptyBlock('今日无需领取物料', data.allToday.length ? '今日任务均未配置更换配件或作业耗材。' : '今日暂无本人未完成的维护任务。');
@@ -521,13 +522,11 @@
   }
 
   function renderTaskContent(task) {
-    var items = taskMaterials(task), content = document.getElementById('materialsContent'), bar = document.getElementById('materialsBar');
-    document.getElementById('materialsToolbar').hidden = true;
-    if (!items.length) {
-      content.innerHTML = emptyBlock('当前任务无需领取物料', '该任务未配置更换配件或作业耗材。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回任务详情</a>');
-      bar.hidden = true; return;
-    }
-    content.innerHTML = groupTaskMaterials(items);
+    var data = state.data, bar = document.getElementById('materialsBar');
+    if (data.tasks.length) renderToolbar(data);
+    else document.getElementById('materialsToolbar').hidden = true;
+    renderContent(data);
+    if (!data.tasks.length) { bar.hidden = true; return; }
     var check = canGenerateTask(task);
     bar.hidden = false;
     bar.innerHTML = check.ok ? '<div class="material-bar-hint">生成后请出示给仓储人员扫码领取</div><button type="button" class="primary material-generate" data-generate>生成领料二维码</button>' : '<div class="material-readonly">' + esc(check.reason) + '</div>';
@@ -554,8 +553,8 @@
         document.getElementById('materialsContent').innerHTML = emptyBlock('任务不存在', '任务不存在或不属于当前项目。', '<a class="material-reset" href="' + esc(returnUrl()) + '">返回</a>');
         return;
       }
-      renderTaskHero(task);
-      renderTools([task]);
+      state.data = materialData([task]);
+      renderTaskHero(task, state.data);
       renderTaskContent(task);
       return;
     }
@@ -563,7 +562,7 @@
     state.data = data;
     renderTools(data.allToday);
     renderTodayHero(data);
-    if (data.tasks.length) { renderTodayToolbar(data); renderContent(data); } else { document.getElementById('materialsToolbar').hidden = true; renderContent(data); }
+    if (data.tasks.length) { renderToolbar(data); renderContent(data); } else { document.getElementById('materialsToolbar').hidden = true; renderContent(data); }
     renderBar(data);
   }
 

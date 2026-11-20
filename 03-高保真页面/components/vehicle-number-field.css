@@ -1,0 +1,349 @@
+/* 车辆编号输入：手动填写 + 扫码获取 */
+.vehicle-number-field {
+    width: 100%;
+    box-sizing: border-box;
+}
+.vehicle-number-field * { box-sizing: border-box; }
+
+.vn-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 6px 12px;
+    border: 1px solid #e8e8e8;
+    border-radius: 8px;
+    background: #ffffff;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.vn-field:focus-within {
+    border-color: #1677ff;
+    box-shadow: 0 0 0 2px #e6f4ff;
+}
+.vn-field.is-invalid {
+    border-color: #ff4d4f;
+    box-shadow: none;
+}
+
+.vn-main { flex: 1; min-width: 0; }
+.vn-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.vehicle-number-field .vn-input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    height: 22px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    outline: none;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: #000000d9;
+    line-height: 22px;
+}
+.vehicle-number-field .vn-input:focus {
+    outline: none;
+    border: 0;
+    box-shadow: none;
+}
+.vn-input::placeholder { color: #00000040; font-weight: 400; }
+
+.vn-source {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #e6f4ff;
+    color: #1677ff;
+    font-size: 10px;
+    line-height: 16px;
+    white-space: nowrap;
+}
+.vn-source.is-scan { background: #fffbe6; color: #d48806; }
+
+.vn-meta {
+    display: block;
+    margin-top: 2px;
+    color: #00000073;
+    font-size: 12px;
+    line-height: 18px;
+    word-break: break-all;
+}
+
+.vn-scan {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 2px 0 12px;
+    margin-left: 2px;
+    border: none;
+    border-left: 1px solid #e8e8e8;
+    background: transparent;
+    color: #1677ff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.vn-scan svg { width: 18px; height: 18px; }
+.vn-scan:active { opacity: 0.7; }
+
+.vn-hint {
+    margin: 6px 0 0;
+    color: #00000073;
+    font-size: 12px;
+    line-height: 18px;
+}
+.vn-hint.is-error { color: #ff4d4f; }
+
+.vn-restore {
+    margin-top: 6px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #1677ff;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 18px;
+    cursor: pointer;
+}
+.vn-restore[hidden] { display: none !important; }
+
+/* 扫码浮层 */
+.vn-scan-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3500;
+    margin: 0 auto;
+    max-width: 375px;
+    display: flex;
+    flex-direction: column;
+    background: #111a2b;
+    color: #ffffff;
+}
+.vn-scan-overlay[hidden] { display: none !important; }
+
+.vn-scan-head {
+    position: relative;
+    flex: none;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 600;
+}
+.vn-scan-back {
+    position: absolute;
+    left: 8px;
+    top: 6px;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    cursor: pointer;
+}
+.vn-scan-back svg { width: 22px; height: 22px; }
+
+.vn-scan-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 24px;
+}
+.vn-scan-frame {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.vn-scan-frame .corner {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    border: 3px solid #1677ff;
+}
+.vn-scan-frame .corner.tl { left: -1px; top: -1px; border-right: none; border-bottom: none; border-radius: 8px 0 0 0; }
+.vn-scan-frame .corner.tr { right: -1px; top: -1px; border-left: none; border-bottom: none; border-radius: 0 8px 0 0; }
+.vn-scan-frame .corner.bl { left: -1px; bottom: -1px; border-right: none; border-top: none; border-radius: 0 0 0 8px; }
+.vn-scan-frame .corner.br { right: -1px; bottom: -1px; border-left: none; border-top: none; border-radius: 0 0 8px 0; }
+.vn-scan-line {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 12px;
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, rgba(22, 119, 255, 0), #4b9bff 20%, #1677ff 50%, #4b9bff 80%, rgba(22, 119, 255, 0));
+    box-shadow: 0 0 8px rgba(22, 119, 255, 0.8);
+    animation: vnScanMove 2.4s ease-in-out infinite;
+}
+@keyframes vnScanMove {
+    0%, 100% { top: 12px; }
+    50% { top: calc(100% - 14px); }
+}
+.vn-scan-busy {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border-radius: 12px;
+    background: rgba(17, 26, 43, 0.82);
+    color: #dbe7ff;
+    font-size: 13px;
+}
+.vn-scan-busy[hidden] { display: none !important; }
+.vn-scan-busy i {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #4b9bff;
+    animation: vnScanSpin 0.8s linear infinite;
+}
+@keyframes vnScanSpin { to { transform: rotate(360deg); } }
+
+.vn-scan-tip {
+    margin-top: 18px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 13px;
+    line-height: 20px;
+    text-align: center;
+}
+.vn-scan-tip[hidden] { display: none !important; }
+
+.vn-scan-error {
+    margin-top: 14px;
+    max-width: 280px;
+    padding: 12px 14px;
+    border: 1px solid rgba(255, 77, 79, 0.35);
+    border-radius: 10px;
+    background: rgba(255, 77, 79, 0.12);
+    text-align: center;
+}
+.vn-scan-error[hidden] { display: none !important; }
+.vn-scan-error strong { font-size: 14px; color: #ff9c9e; }
+.vn-scan-error p { margin-top: 4px; color: rgba(255, 255, 255, 0.65); font-size: 12px; line-height: 18px; }
+.vn-scan-error button {
+    margin-top: 10px;
+    height: 30px;
+    padding: 0 16px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 6px;
+    background: transparent;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.vn-scan-sheet {
+    flex: none;
+    max-height: 52vh;
+    overflow: auto;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+    background: #ffffff;
+    color: #000000d9;
+}
+.vn-scan-sheet-title { margin-bottom: 6px; color: #00000073; font-size: 12px; }
+.vn-scan-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border: none;
+    border-bottom: 1px solid #f0f0f0;
+    background: #ffffff;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.vn-scan-option:active { background: #fafafa; }
+.vn-scan-option-icon {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e6f4ff;
+    color: #1677ff;
+}
+.vn-scan-option-icon.is-danger { background: #fff2f0; color: #ff4d4f; }
+.vn-scan-option-icon svg { width: 20px; height: 20px; }
+.vn-scan-option-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.vn-scan-option-main strong {
+    overflow: hidden;
+    color: #000000d9;
+    font-size: 14px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.vn-scan-option-main small {
+    overflow: hidden;
+    color: #00000073;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.vn-scan-option-tag {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #e6f4ff;
+    color: #1677ff;
+    font-size: 10px;
+    line-height: 16px;
+}
+.vn-scan-option-tag.danger { background: #fff2f0; color: #ff4d4f; }
+.vn-scan-actions { display: flex; gap: 10px; margin-top: 12px; }
+.vn-scan-actions .vn-scan-album,
+.vn-scan-actions .vn-scan-cancel {
+    flex: 1;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.vn-scan-album { border: 1px solid #91caff; background: #e6f4ff; color: #1677ff; }
+.vn-scan-cancel { border: 1px solid #e8e8e8; background: #ffffff; color: #000000d9; }
+
+body.vn-scan-lock { overflow: hidden; }

@@ -1501,7 +1501,7 @@
             .actions { grid-template-columns: 86px 44px 1fr; gap: 8px; }
         }
 
-        /* ===== F08 辅助设施图层（F08 V1.6） ===== */
+        /* ===== F08 辅助设施图层 ===== */
         .tool-btn.poi-toggle { color: #00000073; }
         .tool-btn.poi-toggle.active {
             background: #e6f4ff;
@@ -1744,14 +1744,6 @@
         }
         .poi-station-badge.self { background: #1677ff; }
         .poi-station-badge.agreement { background: #d48806; }
-        .poi-marker.water { background: #1677ff; }
-        .poi-marker.charge { background: #389e0d; }
-        .poi-marker.fuel { background: #d46b08; }
-        .poi-marker.wash { background: #08979c; }
-        .poi-marker.repair { background: #cf1322; }
-        .poi-marker.park { background: #434343; }
-        .poi-marker.transfer { background: #722ed1; }
-        .poi-marker.other { background: #8c8c8c; }
         @keyframes poiMarkerIn {
             from { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
             to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -1881,12 +1873,32 @@
             color: #00000073;
         }
         .poi-detail-summary strong { color: #1677ff; font-weight: 600; }
+        .poi-detail-summary[hidden] { display: none; }
         .poi-detail-location {
             margin-bottom: 12px;
             padding: 10px 12px;
             border-radius: 8px;
             background: #f5f5f5;
         }
+        .poi-detail-location-meta {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ops-station-distance:not([hidden]) {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 0 4px;
+        }
+        .ops-station-distance b {
+            color: #0958d9;
+            font-size: 12px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            line-height: 18px;
+        }
+        .ops-station-distance.is-unavailable b { color: #595959; font-weight: 500; }
         .poi-detail-location span,
         .poi-detail-section-title {
             display: block;
@@ -1997,6 +2009,70 @@
             font-weight: 500;
             word-break: break-all;
         }
+        /* 综合运维站：在服务条目内展示到站条件 */
+        .poi-ops-station { padding-bottom: 4px; }
+        .ops-station-block { margin-bottom: 12px; }
+        .ops-station-heading {
+            margin-bottom: 6px;
+            color: #000000d9;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 22px;
+        }
+        .ops-station-services {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            column-gap: 12px;
+            list-style: none;
+        }
+        .ops-station-service {
+            display: grid;
+            grid-template-columns: 16px minmax(0, 1fr);
+            align-items: center;
+            gap: 8px;
+            padding: 4px 0;
+            color: #000000d9;
+            font-size: 14px;
+            line-height: 20px;
+            overflow-wrap: anywhere;
+        }
+        .ops-station-service.has-condition {
+            grid-column: 1 / -1;
+            grid-template-columns: 16px 72px minmax(0, 1fr);
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .ops-station-service svg { width: 16px; height: 16px; color: var(--service-color); }
+        .ops-station-service-condition { color: #595959; font-size: 12px; line-height: 18px; }
+        .ops-station-models { border-top: 1px solid #e8e8e8; }
+        .ops-station-models summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 44px;
+            color: #000000d9;
+            font-size: 14px;
+            font-weight: 600;
+            list-style: none;
+            cursor: pointer;
+        }
+        .ops-station-models summary::-webkit-details-marker { display: none; }
+        .ops-station-models summary:active { background: #f5f5f5; }
+        .ops-station-model-count {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            color: #0958d9;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .ops-station-model-count svg { width: 16px; height: 16px; }
+        .ops-station-models[open] .ops-station-model-count svg { transform: rotate(180deg); }
+        .ops-station-model-list { list-style: none; }
+        .ops-station-model-list li { padding: 8px 0; border-top: 1px solid #f0f0f0; }
+        .ops-station-model-list strong { display: block; font-size: 14px; font-weight: 500; line-height: 22px; }
+        .ops-station-model-list p,
+        .ops-station-empty { color: #595959; font-size: 12px; line-height: 18px; }
         /* 详情按钮复用底部弹窗 .modal-btn 样式；导航=主按钮（蓝实心），上报=次按钮（白底蓝边） */
         .poi-detail-actions {
             flex: none;
@@ -2166,7 +2242,7 @@
         </div>
 
         <!-- F08 辅助设施：POI 标记层 -->
-        <div class="poi-layer" id="poiLayer" aria-hidden="true"></div>
+        <div class="poi-layer" id="poiLayer" role="group" aria-label="辅助设施点位"></div>
 
         <section class="console" id="taskConsole" aria-label="任务执行控制台">
             <!-- 车辆绑定信息行（点击查看绑定详情 / 未绑定去绑定） -->
@@ -2344,8 +2420,18 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg>
                     </button>
                 </div>
-                <div class="poi-detail-summary"><strong id="poiDetailDistance">--</strong></div>
-                <div class="poi-detail-location"><span>位置</span><strong id="poiDetailLocation">--</strong></div>
+                <div class="poi-detail-summary" id="poiDetailSummary"><strong id="poiDetailDistance">--</strong></div>
+                <div class="poi-detail-location">
+                    <div class="poi-detail-location-meta">
+                        <span>位置</span>
+                        <div class="ops-station-distance" id="opsStationDistance" hidden>
+                            <span>距当前车辆</span>
+                            <b id="opsStationDistanceValue"></b>
+                        </div>
+                    </div>
+                    <strong id="poiDetailLocation">--</strong>
+                </div>
+                <div class="poi-ops-station" id="poiDetailOpsStation" hidden></div>
                 <div class="poi-detail-metrics" id="poiDetailMetrics"></div>
                 <div class="poi-detail-section-title" id="poiDetailSectionTitle">设施信息</div>
                 <div class="poi-detail-fields" id="poiDetailFields"></div>
@@ -2424,6 +2510,7 @@
         var dynamicTaskShown = false;
         var selectedTaskId = '1';
         var executingTaskId = null;
+        var vehiclePointOnMap = null;
         // 供统一工作空间判断默认地图场景：进行中任务优先于上次使用场景。
         function syncMapSceneExecuting(value) {
             try {
@@ -2967,7 +3054,12 @@
             var vehiclePoint = task.status === 'executing'
                 ? actualPath[Math.min(task.actualIndex, actualPath.length - 1)]
                 : (runningPath ? runningPath[Math.min(runningTask.actualIndex, runningPath.length - 1)] : displayRoute[0]);
+            vehiclePointOnMap = vehiclePoint;
             setMarkerPosition('vehicleMarker', vehiclePoint);
+            if (poiState && poiState.selectedId) {
+                var selectedPoi = POI_DATASET.find(function (poi) { return poi.id === poiState.selectedId; });
+                if (selectedPoi && selectedPoi.type === 'opsStation') renderOpsStationDistance(selectedPoi);
+            }
         }
 
         function selectTask(id) {
@@ -3485,13 +3577,12 @@
         }
 
         /* =====================================================================
-         * F08 辅助设施图层（V1.6）
-         * - 8 类 POI：water / charge / fuel / wash / repair / park / transfer / other
-         * - 字段严格按 01-需求文档/酷哇APP-用车管理模块PRD-地图版本.md §6.2.1 第 10 项
+         * F08 辅助设施图层
          * - 联动：清水→加水 / 加油→加油 / 充电→充电 / 维修→报修
          * ===================================================================== */
 
         var POI_TYPE_META = {
+            opsStation: { name: '综合运维站', color: '#2f54eb', report: null },
             water:    { name: '清水补给点', color: '#1677ff', report: { label: '去加水上报', href: 'water-report-ocr.html' } },
             charge:   { name: '充电点',     color: '#389e0d', report: { label: '去充电上报', href: 'charge-report-ocr.html' } },
             fuel:     { name: '加油站',     color: '#d46b08', report: { label: '去加油上报', href: 'fuel-report-ocr.html' } },
@@ -3508,7 +3599,18 @@
             other:     { name: '其他站点', badge: '' }
         };
 
-        // 8 类 POI 字段顺序（严格按 PRD §6.2.1 第 10 项）
+        var OPS_STATION_SERVICES = {
+            charge: '充电',
+            water: '清水补给',
+            wash: '清洗',
+            transfer: '倒垃圾',
+            home: '独角兽之家',
+            fuel: '加油',
+            repair: '维修',
+            park: '停车'
+        };
+
+        // 单类设施通用字段顺序
         var POI_FIELDS = {
             water: [
                 { key: 'location',     label: '位置' },
@@ -3581,8 +3683,25 @@
             ]
         };
 
-        // 32 个 mock POI（覆盖地图演示区域：22.524~22.542, 113.930~113.956）
+        // 模拟点位位于现有地图演示区域；综合运维站仅收录已开启的服务。
         var POI_DATASET = [
+            {
+                id: 'OPS01', type: 'opsStation', name: '科技园北区综合运维站', stationType: 'self',
+                location: '深圳市南山区科技园北区', lat: 22.5404, lng: 113.9350,
+                services: {
+                    charge: '快充 2 桩 · 慢充 2 桩',
+                    water: '商业计费 · DN80 接口',
+                    wash: '380 V 接口 · 市政管网排水',
+                    transfer: '移动式垃圾箱',
+                    home: '', fuel: '', repair: '', park: ''
+                },
+                modelServices: [
+                    { name: '独角兽 / V3.0', services: ['charge', 'water', 'wash', 'transfer', 'home', 'fuel', 'repair', 'park'] },
+                    { name: '麒麟清扫车 / V2.3', services: ['charge', 'water', 'wash', 'transfer', 'fuel', 'repair', 'park'] },
+                    { name: '独角兽 / V2.1', services: ['charge', 'water', 'wash', 'transfer', 'home', 'fuel', 'repair', 'park'] },
+                    { name: '三轮快保车 / V0.1', services: ['charge', 'transfer', 'repair', 'park'] }
+                ]
+            },
             // 清水补给点 5 个
             { id: 'W01', type: 'water', name: '科技园南区市政加水点', stationType: 'self', location: '南山区科技园南区科苑南路 88 号',
               subType: '市政供水', isCommercial: '否', waterPressure: '0.4 MPa', interfaceSize: 'DN50',
@@ -3699,6 +3818,7 @@
         };
         POI_DATASET.forEach(function (poi) {
             var commonFields = POI_COMMON_FIELDS_BY_TYPE[poi.type];
+            if (!commonFields) return;
             poi.applicableModels = commonFields.applicableModels;
             poi.siteImages = commonFields.siteImages.slice();
         });
@@ -3706,7 +3826,7 @@
         // POI 状态管理
         var poiState = {
             layerOn: false,
-            enabledTypes: { water: true, charge: true, fuel: true, wash: true, repair: true, park: true, transfer: true, other: true },
+            enabledTypes: Object.fromEntries(Object.keys(POI_TYPE_META).map(function (type) { return [type, true]; })),
             stationType: 'all',
             selectedId: null,
             beforeFocus: null
@@ -3722,6 +3842,12 @@
                     Object.keys(saved.enabledTypes).forEach(function (k) {
                         if (k in poiState.enabledTypes) poiState.enabledTypes[k] = !!saved.enabledTypes[k];
                     });
+                    // 老配置只有在原设施全部选中时才自动包含新类型。
+                    if (!Object.prototype.hasOwnProperty.call(saved.enabledTypes, 'opsStation')) {
+                        poiState.enabledTypes.opsStation = Object.keys(POI_TYPE_META).every(function (type) {
+                            return type === 'opsStation' || saved.enabledTypes[type] === true;
+                        });
+                    }
                 }
                 if (saved && ['all', 'self', 'agreement', 'other'].indexOf(saved.stationType) !== -1) {
                     poiState.stationType = saved.stationType;
@@ -3761,14 +3887,17 @@
                 var pos = geoToPixel(poi.lat, poi.lng);
                 var meta = POI_TYPE_META[poi.type];
                 var stationMeta = POI_STATION_TYPE_META[poi.stationType];
-                var marker = document.createElement('div');
+                var marker = document.createElement('button');
+                marker.type = 'button';
                 marker.className = 'poi-marker ' + poi.type + ' station-' + poi.stationType;
                 marker.setAttribute('data-poi-id', poi.id);
                 marker.setAttribute('data-station-type', poi.stationType);
+                marker.style.backgroundColor = meta.color;
                 marker.style.left = pos.left + 'px';
                 marker.style.top = pos.top + 'px';
                 marker.setAttribute('title', poi.name + '（' + stationMeta.name + '）');
                 marker.setAttribute('aria-label', poi.name + '，' + stationMeta.name);
+                marker.setAttribute('aria-haspopup', 'dialog');
                 marker.innerHTML = poiIconSvg(poi.type) + (stationMeta.badge ? '<span class="poi-station-badge ' + poi.stationType + '" aria-hidden="true">' + stationMeta.badge + '</span>' : '');
                 marker.addEventListener('click', function (e) {
                     e.stopPropagation();
@@ -3778,9 +3907,12 @@
             });
         }
 
-        // 8 类 POI 图标 SVG
         function poiIconSvg(type) {
             switch (type) {
+                case 'opsStation':
+                    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V8a2 2 0 0 1 1.1-1.8l7-3.5a2 2 0 0 1 1.8 0l7 3.5A2 2 0 0 1 21 8v13M3 21h18M7 21V11a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v10M7 14h10m-10 3h10"/></svg>';
+                case 'home':
+                    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/></svg>';
                 case 'water':
                     return '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z"/></svg>';
                 case 'charge':
@@ -3814,9 +3946,8 @@
             return route[Math.max(0, Math.min(index || 0, route.length - 1))];
         }
 
-        function poiDistanceText(poi) {
-            var vehiclePoint = getCurrentVehiclePoint();
-            if (!vehiclePoint) return '距当前车辆 --';
+        function poiDistanceValue(poi, vehiclePoint) {
+            if (!vehiclePoint || ![vehiclePoint[0], vehiclePoint[1], poi.lat, poi.lng].every(Number.isFinite)) return '';
             var rad = Math.PI / 180;
             var lat1 = vehiclePoint[0] * rad;
             var lat2 = poi.lat * rad;
@@ -3824,7 +3955,14 @@
             var deltaLng = (poi.lng - vehiclePoint[1]) * rad;
             var a = Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) * Math.sin(deltaLng / 2);
             var meters = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            return meters < 1000 ? '距当前车辆 ' + Math.max(10, Math.round(meters / 10) * 10) + 'm' : '距当前车辆 ' + (meters / 1000).toFixed(1) + 'km';
+            return meters < 1000 ? Math.max(10, Math.round(meters / 10) * 10) + ' m' : (meters / 1000).toFixed(1) + ' km';
+        }
+
+        function renderOpsStationDistance(poi) {
+            var distance = isBound ? poiDistanceValue(poi, vehiclePointOnMap) : '';
+            var distanceEl = document.getElementById('opsStationDistance');
+            distanceEl.classList.toggle('is-unavailable', !distance);
+            document.getElementById('opsStationDistanceValue').textContent = distance || (isBound ? '暂无车辆定位' : '未绑定车辆');
         }
 
         function renderPoiMetrics(poi) {
@@ -3874,6 +4012,7 @@
         // 打开图层控制弹窗
         function openPoiControl() {
             closePoiDetail();
+            if (!poiState.layerOn && Object.values(poiState.enabledTypes).some(Boolean)) commitPoiChange();
             renderPoiCatList();
             syncPoiMasterSwitch();
             syncPoiRangeSelector();
@@ -3891,12 +4030,12 @@
             restorePoiTaskConsole();
         }
 
-        // 渲染 8 类复选列表（不含 input 元素，避免 label 隐式关联导致双重切换）
+        // 渲染设施类型复选列表
         function renderPoiCatList() {
             var list = document.getElementById('poiCatList');
             if (!list) return;
             var html = '';
-            ['water','charge','fuel','wash','repair','park','transfer','other'].forEach(function (t) {
+            Object.keys(POI_TYPE_META).forEach(function (t) {
                 var meta = POI_TYPE_META[t];
                 var on = !!poiState.enabledTypes[t];
                 html += '<div class="poi-cat-item ' + (on ? 'on' : '') + '" data-type="' + t + '" role="checkbox" aria-checked="' + on + '" tabindex="0">' +
@@ -3953,7 +4092,7 @@
             });
         }
 
-        // 全选仅控制 8 类设施类型；部分选中时点击恢复为全选
+        // 全选仅控制设施类型；部分选中时点击恢复为全选
         function onMasterSwitchChange() {
             var shouldSelectAll = !Object.keys(poiState.enabledTypes).every(function (k) { return poiState.enabledTypes[k]; });
             Object.keys(poiState.enabledTypes).forEach(function (k) {
@@ -4006,6 +4145,50 @@
             });
         }
 
+        function renderOpsStationDetails(poi) {
+            var panel = document.getElementById('poiDetailOpsStation');
+            panel.hidden = poi.type !== 'opsStation';
+            panel.innerHTML = '';
+            if (panel.hidden) return;
+
+            var services = poi.services || {};
+            var types = Object.keys(OPS_STATION_SERVICES).filter(function (type) {
+                return Object.prototype.hasOwnProperty.call(services, type);
+            });
+            var serviceTypes = types.slice().sort(function (a, b) {
+                return Number(Boolean(services[b])) - Number(Boolean(services[a]));
+            });
+            var serviceItems = serviceTypes.map(function (type) {
+                var meta = POI_TYPE_META[type] || POI_TYPE_META.opsStation;
+                var condition = services[type];
+                return '<li class="ops-station-service' + (condition ? ' has-condition' : '') + '" style="--service-color:' + meta.color + '">' +
+                    poiIconSvg(type) + '<span>' + OPS_STATION_SERVICES[type] + '</span>' +
+                    (condition ? '<span class="ops-station-service-condition">' + escapeHtml(condition) + '</span>' : '') + '</li>';
+            }).join('');
+            var modelItems = (poi.modelServices || []).map(function (model) {
+                var modelServiceTypes = model.services || [];
+                var supported = types.filter(function (type) { return modelServiceTypes.indexOf(type) !== -1; });
+                if (!supported.length) return '';
+                var unsupported = types.filter(function (type) { return supported.indexOf(type) === -1; });
+                var summary = unsupported.length === 0 ? '支持全部站点服务' :
+                    unsupported.length === 1 && supported.length > 2 ? '除' + OPS_STATION_SERVICES[unsupported[0]] + '外，其余服务均支持' :
+                    '支持' + supported.map(function (type) { return OPS_STATION_SERVICES[type]; }).join('、');
+                return '<li><strong>' + escapeHtml(model.name) + '</strong><p>' + summary + '</p></li>';
+            }).filter(Boolean);
+
+            panel.innerHTML =
+                '<section class="ops-station-block" aria-labelledby="opsStationServicesTitle">' +
+                    '<h3 class="ops-station-heading" id="opsStationServicesTitle">站点服务</h3>' +
+                    (serviceItems ? '<ul class="ops-station-services">' + serviceItems + '</ul>' :
+                        '<p class="ops-station-empty">暂无站点服务信息</p>') +
+                '</section>' +
+                (modelItems.length ? '<details class="ops-station-models">' +
+                    '<summary>车型适配 <span class="ops-station-model-count">' + modelItems.length + ' 款车型' +
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>' +
+                    '<ul class="ops-station-model-list">' + modelItems.join('') + '</ul>' +
+                '</details>' : '');
+        }
+
         // 显示 POI 详情
         function showPoiDetail(poi) {
             closePoiControl();
@@ -4019,8 +4202,17 @@
             stationTag.textContent = stationMeta.name;
             stationTag.className = 'poi-station-tag ' + poi.stationType;
             document.getElementById('poiDetailType').textContent = meta.name;
-            document.getElementById('poiDetailDistance').textContent = poiDistanceText(poi);
+            var isOpsStation = poi.type === 'opsStation';
+            document.getElementById('poiDetailSummary').hidden = isOpsStation;
+            document.getElementById('opsStationDistance').hidden = !isOpsStation;
+            if (isOpsStation) {
+                renderOpsStationDistance(poi);
+            } else {
+                var distance = poiDistanceValue(poi, getCurrentVehiclePoint());
+                document.getElementById('poiDetailDistance').textContent = '距当前车辆 ' + (distance || '--');
+            }
             document.getElementById('poiDetailLocation').textContent = poi.location || '暂无位置信息';
+            renderOpsStationDetails(poi);
             renderPoiMetrics(poi);
 
             // 按字段顺序渲染
@@ -4064,6 +4256,8 @@
 
             var sheet = document.getElementById('poiDetailSheet');
             sheet.classList.add('show');
+            sheet.querySelector('.poi-detail-scroll').scrollTop = 0;
+            sheet.querySelector('.poi-detail-close').focus({ preventScroll: true });
             syncPoiSurfaceState();
             hidePoiTaskConsole();
         }
@@ -4071,11 +4265,14 @@
         // 关闭 POI 详情
         function closePoiDetail() {
             var sheet = document.getElementById('poiDetailSheet');
+            var returnFocus = sheet.contains(document.activeElement);
+            var marker = document.querySelector('.poi-marker.selected');
             sheet.classList.remove('show');
             poiState.selectedId = null;
-            document.querySelectorAll('.poi-marker.selected').forEach(function (m) {
-                m.classList.remove('selected');
-            });
+            if (marker) {
+                marker.classList.remove('selected');
+                if (returnFocus) marker.focus({ preventScroll: true });
+            }
             syncPoiSurfaceState();
             restorePoiTaskConsole();
         }

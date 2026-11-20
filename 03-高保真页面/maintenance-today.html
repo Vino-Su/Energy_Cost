@@ -12,13 +12,21 @@
   <main class="today-page">
     <section class="today-hero" id="todayHero" aria-label="今日维护概览"></section>
     <nav class="today-filters" id="todayFilters" aria-label="今日维护车辆筛选"></nav>
+    <div class="today-result-count" id="todayResultCount" role="status"></div>
     <div class="today-body" id="todayContent" aria-live="polite"></div>
     <section class="today-done" id="todayDone" hidden></section>
   </main>
   <footer class="today-actions" id="todayActions" aria-label="今日维护快捷操作">
-    <button type="button" class="today-scan" id="todayScan" aria-label="扫描车辆二维码，获取该车辆今日待办维护任务"><span class="today-scan-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7M17 21h4M14 18h3"/></svg></span><span class="today-scan-label">扫码找任务</span></button>
+    <button type="button" class="today-scan" id="todayScan" aria-label="扫描车辆二维码，获取该车辆今日日常维护任务与未完成动态运维工单"><span class="today-scan-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7M17 21h4M14 18h3"/></svg></span><span class="today-scan-label">扫码找任务</span></button>
     <section class="today-materials" id="todayMaterials" aria-label="物料清单入口"></section>
   </footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="stationSheet" class="station-sheet-wrap" hidden>
+    <button type="button" class="station-sheet-backdrop" data-station-close aria-label="关闭运维站选择"></button>
+    <section class="station-sheet" role="dialog" aria-modal="true" aria-labelledby="stationSheetTitle">
+      <div class="station-sheet-head"><strong id="stationSheetTitle">选择运维站</strong><button type="button" class="station-sheet-close" data-station-close aria-label="关闭">×</button></div>
+      <div class="station-options" data-station-options></div>
+    </section>
+  </div>
   <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance-location-data.js"></script><script src="components/maintenance.js"></script><script src="components/maintenance-materials.js"></script><script src="components/maintenance-today.js"></script>
 </body></html>

@@ -15,7 +15,7 @@
   var options = document.getElementById('scanOptions');
   var camera = document.getElementById('scanCamera');
   var cameraButton = document.getElementById('scanCameraButton');
-  var DEMO = ['CW-SZ-02381', 'CW-SZ-05720', 'CW-SZ-06230', 'CW-SZ-03516', '11532'];
+  var DEMO = ['14234', '14235', '14238', '14239', '11532', '11537'];
   var ICON = {
     qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7M17 21h4M14 18h3"/></svg>',
     car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 16h16M6 16l1.5-5h9L18 16"/><path d="M6 16v3M18 16v3"/><circle cx="8" cy="16" r="1.4"/><circle cx="16" cy="16" r="1.4"/></svg>',
@@ -29,9 +29,11 @@
   }
   function goBack() { var target = safeReturnUrl(); if (target) location.href = target; else if (history.length > 1) history.back(); else location.href = 'maintenance-today.html?role=' + encodeURIComponent(api ? api.role : 'project-manager'); }
   function toast(message) { var el = document.getElementById('toast'); if (!el) return; el.textContent = message; el.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(function () { el.classList.remove('show'); }, 2400); }
-  function todayTaskCount(network, plate) {
-    if (!api) return 0;
-    return api.all().filter(function (t) { return api.inToday(t) && (t.network === network || (!t.network && t.plate === plate)); }).length;
+  function vehicleWorkSummary(network, plate) {
+    function matches(t) { return t.network === network || (!t.network && t.plate === plate); }
+    var plans = api.all().filter(function (t) { return api.inToday(t) && matches(t); });
+    var orders = api.dynamicAll().filter(function (t) { return ['pending', 'running', 'overdue'].includes(t.status) && matches(t); });
+    return '日常维护 ' + plans.length + ' 项 · 动态运维 ' + orders.length + ' 单';
   }
   function taskNetwork() {
     if (!task) return '';
@@ -54,15 +56,19 @@
     if (!options) return;
     var html = '';
     if (mode === 'vehicle') {
-      DEMO.forEach(function (network) {
+      var networks = DEMO.slice();
+      api.dynamicAll().forEach(function (order) {
+        var network = order.network || Object.keys(loc.vehicles).find(function (key) { return loc.vehicles[key].plate === order.plate; });
+        if (network && networks.indexOf(network) < 0 && ['pending', 'running', 'overdue'].includes(order.status)) networks.push(network);
+      });
+      networks.forEach(function (network) {
         var vehicle = loc.vehicles[network];
         if (!vehicle) return;
-        var count = todayTaskCount(network, vehicle.plate);
         var tag = vehicleTag(network);
-        html += optionHtml('data-network="' + esc(network) + '"', ICON.qr, vehicle.plate, network + ' · 今日任务 ' + count + ' 项', tag.text, tag.cls);
+        html += optionHtml('data-network="' + esc(network) + '"', ICON.qr, vehicle.plate, network + ' · ' + vehicleWorkSummary(network, vehicle.plate), tag.text, tag.cls);
       });
-      var cross = loc.vehicles['CW-GZ-99999'];
-      if (cross) html += optionHtml('data-network="CW-GZ-99999"', ICON.car, cross.plate, '非当前项目车辆 · 用于验证跨项目扫码拦截', '跨项目', 'danger', 'other');
+      var cross = loc.vehicles['99999'];
+      if (cross) html += optionHtml('data-network="99999"', ICON.car, cross.plate, '非当前项目车辆 · 用于验证跨项目扫码拦截', '跨项目', 'danger', 'other');
     } else if (task) {
       var targetNetwork = taskNetwork();
       var targetVehicle = targetNetwork && loc.vehicles[targetNetwork] ? loc.vehicles[targetNetwork] : null;
@@ -123,7 +129,7 @@
   }
   function scanKind(kind) {
     if (kind === 'invalid') { scanning('二维码', function () { errorPanel('无法识别车辆二维码', '请对准车辆二维码，保持画面稳定后重试。'); }); return; }
-    if (kind === 'project') { scanning('车辆二维码', function () { var network = 'CW-GZ-99999'; var vehicle = loc.vehicles[network] || { plate: '粤A·X0001' }; projectMismatchPanel(vehicle, network); }); return; }
+    if (kind === 'project') { scanning('车辆二维码', function () { var network = '99999'; var vehicle = loc.vehicles[network] || { plate: '粤A·X0001' }; projectMismatchPanel(vehicle, network); }); return; }
     var network = kind === 'target' ? taskNetwork() : (DEMO.find(function (item) { return item !== taskNetwork() && loc.vehicles[item]; }) || '');
     scanning('车辆二维码', function () { performScan(network); });
   }
@@ -156,7 +162,7 @@
     camera.addEventListener('change', function () {
       if (!camera.files || !camera.files[0]) return;
       camera.value = '';
-      var network = mode === 'task' && task ? taskNetwork() : 'CW-SZ-02381';
+      var network = mode === 'task' && task ? taskNetwork() : '14234';
       toast('原型已模拟相机识别');
       scanning('车辆二维码', function () { performScan(network); });
     });

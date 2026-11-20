@@ -38,7 +38,7 @@ body[data-page="scan"] #capsule{max-width:375px}
 .scan-option-icon svg{width:20px;height:20px}
 .scan-option-main{flex:1;min-width:0}
 .scan-option-main strong{display:block;font-size:14px;line-height:21px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.scan-option-main small{display:block;margin-top:1px;font-size:11px;line-height:17px;color:#86909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scan-option-main small{display:block;margin-top:1px;font-size:11px;line-height:17px;color:#86909c;overflow-wrap:anywhere}
 .scan-option-tag{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:#f2f3f5;color:#4e5969;font-size:11px;white-space:nowrap}
 .scan-option-tag.warn{background:#fff7e6;color:#d46b08}
 .scan-option-tag.danger{background:#fff2f0;color:#cf1322}

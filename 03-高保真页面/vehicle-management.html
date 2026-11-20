@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="components/app-common.css">
     <link rel="stylesheet" href="components/top-capsule.css">
     <link rel="stylesheet" href="components/city-steward-role.css">
+    <link rel="stylesheet" href="components/quick-report.css">
     <script src="components/vehicle-demo-state.js"></script>
     <script src="components/app-common.js"></script>
     <script src="components/city-steward-role.js"></script>
@@ -182,9 +183,18 @@
             padding-bottom: env(safe-area-inset-bottom);
             background: #ffffff;
             border-top: 1px solid #e8e8e8;
-            display: flex;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
             z-index: 1000;
         }
+        /* 无上报权限时回到两栏（保留服务占满整行） */
+        .app-tabbar.no-report { display: flex; }
+        .app-tabbar.no-report .app-tab { flex: 1; }
+        .app-tabbar.no-report .app-tabbar__center { display: none; }
+        /* 固定三槽位：地图隐藏时中间上报位仍保持居中 */
+        .app-tabbar #tab-map { grid-column: 1; }
+        .app-tabbar__center { position: relative; grid-column: 2; }
+        .app-tabbar #tab-service { grid-column: 3; }
         .app-tab {
             flex: 1;
             display: flex;
@@ -400,6 +410,11 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
             <span>地图</span>
         </button>
+        <div class="app-tabbar__center">
+            <button type="button" class="quick-report-fab" id="quickReportBtn" aria-label="快捷上报" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+        </div>
         <button type="button" class="app-tab" id="tab-service" onclick="switchTab('service')" aria-label="服务">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             <span>服务</span>
@@ -789,10 +804,12 @@
     </script>
     <script src="components/tab-apps-data.js"></script>
     <script src="components/city-steward-services.js"></script>
+    <script src="components/quick-report.js"></script>
     <script>
         (function () {
             updateTabVisibility();
             renderServiceMenu();
+            if (window.QuickReport) QuickReport.mount(document.getElementById('quickReportBtn'));
             var params = new URLSearchParams(location.search);
             var hparams = new URLSearchParams(location.hash.replace(/^#/, ''));
             var tab = params.get('tab') || hparams.get('tab');
