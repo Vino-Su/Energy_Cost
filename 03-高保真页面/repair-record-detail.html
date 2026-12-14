@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>维修工单详情 - 酷哇APP</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
+  <link rel="stylesheet" href="components/repair-records.css">
+</head>
+<body data-page="repair-record-detail" data-no-project-switcher="true">
+  <div id="capsule"></div>
+  <main class="repair-detail-page">
+    <section class="repair-detail-summary" id="detailSummary" aria-label="维修工单概要"></section>
+    <div class="repair-detail-tabs" id="detailTabs" role="tablist" aria-label="维修工单信息">
+      <button type="button" class="repair-detail-tab active" data-tab="report" role="tab" aria-selected="true">报修信息</button>
+      <button type="button" class="repair-detail-tab" data-tab="repair" role="tab" aria-selected="false">维修信息</button>
+    </div>
+    <div class="repair-detail-body" id="detailBody" aria-live="polite"></div>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="components/app-common.js"></script>
+  <script src="components/top-capsule.js"></script>
+  <script src="components/city-steward-role.js"></script>
+  <script src="components/maintenance-location-data.js"></script>
+  <script src="components/repair-report.js"></script>
+  <script src="components/repair-records-data.js"></script>
+  <script src="components/repair-record-detail.js"></script>
+</body>
+</html>

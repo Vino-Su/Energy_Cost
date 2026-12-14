@@ -1,0 +1,169 @@
+.repair-fields { color: #000000d9; font: 14px/1.6 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.repair-fields *, .rr-scan-dialog * { box-sizing: border-box; }
+/* 整页统一由一张白色表单卡片承载，不再按分组拆分独立卡片 */
+.repair-fields[data-mode="page"] { padding: 16px; background: #fff; border: 1px solid #f0f0f0; border-radius: 12px; }
+.repair-fields .rr-section { padding: 0; margin: 0 0 20px; background: transparent; border: 0; border-radius: 0; }
+.repair-fields .rr-section:last-child { margin-bottom: 0; }
+.repair-fields .rr-title { margin: 0 0 12px; color: #00000073; font-size: 13px; font-weight: 500; line-height: 20px; }
+.repair-fields .rr-field { display: block; margin: 0 0 16px; }
+.repair-fields .rr-field:last-child { margin-bottom: 0; }
+.repair-fields .rr-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: #000000d9; font-size: 14px; font-weight: 400; line-height: 22px; }
+.repair-fields .rr-required { color: #ff4d4f; margin-right: 3px; }
+.repair-fields .rr-input, .repair-fields .rr-select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff; color: #000000d9; font: inherit; outline: none; }
+.repair-fields .rr-input::placeholder { color: #00000040; }
+.repair-fields .rr-input:focus, .repair-fields .rr-select:focus { border-color: #1677ff; box-shadow: 0 0 0 2px #e6f4ff; }
+.repair-fields [aria-invalid="true"] { border-color: #ff4d4f !important; }
+.repair-fields .rr-input[readonly] { color: #00000073; background: #f5f5f5; }
+.repair-fields .rr-hint { margin: 6px 0 0; color: #00000073; font-size: 12px; line-height: 18px; }
+.repair-fields .rr-hint.is-error { color: #ff4d4f; }
+.repair-fields .rr-vehicle-toggle { display: inline-flex; flex: none; gap: 8px; }
+.repair-fields .rr-vehicle-toggle-btn { height: 28px; padding: 0 14px; border: 1px solid #e8e8e8; border-radius: 14px; background: #fff; color: #00000073; font: inherit; font-size: 13px; line-height: 26px; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
+.repair-fields .rr-vehicle-toggle-btn.is-active { border-color: #1677ff; background: #e6f4ff; color: #1677ff; font-weight: 500; }
+.repair-fields .rr-vehicle-entry { position: relative; display: block; }
+.repair-fields .rr-vehicle-entry .rr-input { padding-right: 52px; }
+.repair-fields .rr-text-button { flex: none; padding: 0 4px; min-height: 32px; border: 0; background: none; color: #1677ff; font: inherit; cursor: pointer; }
+.repair-fields .rr-scan-button { position: absolute; top: 1px; right: 1px; display: flex; align-items: center; justify-content: center; width: 44px; height: 42px; padding: 0; border: 0; border-left: 1px solid #f0f0f0; border-radius: 0 8px 8px 0; background: #fff; color: #1677ff; cursor: pointer; }
+.repair-fields .rr-scan-button:active { background: #e6f4ff; }
+.repair-fields .rr-scan-button svg { width: 22px; height: 22px; }
+.repair-fields .rr-source { margin-left: 6px; padding: 2px 6px; border-radius: 4px; background: #e6f4ff; color: #1677ff; font-size: 11px; white-space: nowrap; }
+.repair-fields .rr-vehicle-info { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px 12px; padding: 12px; margin: 12px 0 16px; border-radius: 8px; background: #f5f5f5; font-size: 13px; }
+.repair-fields .rr-vehicle-info dt { color: #00000073; }
+.repair-fields .rr-vehicle-info dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.repair-fields .rr-mileage { display: block; position: relative; }
+.repair-fields .rr-mileage .rr-input { padding-right: 44px; }
+.repair-fields .rr-unit { position: absolute; right: 12px; top: 11px; color: #00000073; }
+.repair-fields .rr-type-options { display: flex; align-items: center; gap: 32px; min-height: 44px; }
+.repair-fields .rr-type-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.repair-fields .rr-type-option input { width: 18px; height: 18px; margin: 0; accent-color: #1677ff; }
+.repair-fields .rr-type-name { color: #000000d9; font-size: 14px; line-height: 22px; }
+.repair-fields .rr-type-option:has(input:checked) .rr-type-name { color: #1677ff; font-weight: 500; }
+.repair-fields .rr-type-option.is-error .rr-type-name { color: #cf1322; }
+.repair-fields .rr-region { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.repair-fields .rr-region .rr-input { padding: 0 8px; font-size: 13px; }
+.repair-fields .rr-station-info { margin-top: 12px; padding-top: 4px; border-top: 1px solid #f0f0f0; }
+.repair-fields .rr-station-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; margin-top: 8px; font-size: 13px; }
+.repair-fields .rr-station-row > span:first-child { color: #00000073; }
+.repair-fields .rr-station-row > span:last-child { overflow-wrap: anywhere; }
+.repair-fields [hidden], .rr-scan-dialog [hidden] { display: none !important; }
+.rr-scan-dialog { width: calc(100% - 24px); max-width: 406px; max-height: 82vh; margin: auto auto 12px; padding: 16px; border: 0; border-radius: 16px; color: #000000d9; font: 14px/1.6 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.rr-scan-dialog::backdrop { background: #00000073; }
+.rr-scan-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; font-size: 16px; font-weight: 600; }
+.rr-scan-close { border: 0; background: #f5f5f5; border-radius: 50%; width: 32px; height: 32px; color: #00000073; font-size: 24px; cursor: pointer; }
+.rr-scan-capture { display: block; padding: 12px; border: 1px dashed #91caff; border-radius: 8px; color: #1677ff; text-align: center; cursor: pointer; }
+.rr-scan-capture input { display: none; }
+.rr-scan-caption { margin: 12px 0 6px; color: #00000073; font-size: 12px; }
+.rr-scan-list { max-height: 40vh; overflow-y: auto; }
+.rr-scan-option { display: block; width: 100%; padding: 12px; margin: 0 0 8px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff; color: #000000d9; font: inherit; text-align: left; cursor: pointer; }
+.rr-scan-option small { display: block; color: #00000073; font-size: 12px; }
+.rr-scan-vehicle-main { display: block; font-weight: 600; }
+.rr-summary { margin: 10px 0; padding: 10px; border-radius: 8px; background: #f5f5f5; font-size: 12px; overflow-wrap: anywhere; }
+.rr-summary p { margin: 3px 0; }
+@media (max-width: 340px) { .repair-fields .rr-region { grid-template-columns: 1fr; } }
+
+/* ===== 报修表单 2.0：身份卡、选择器、行内错误与成功态 ===== */
+.repair-fields .rr-label { gap: 8px; }
+.repair-fields .rr-inline-button { flex: none; min-height: 32px; padding: 0 4px; border: 0; background: none; color: #1677ff; font: inherit; font-size: 13px; cursor: pointer; }
+.repair-fields .rr-inline-button:active { opacity: .7; }
+.repair-fields .rr-error { display: block; margin: 6px 0 0; color: #cf1322; font-size: 12px; line-height: 18px; }
+.repair-fields .rr-error[hidden] { display: none !important; }
+.repair-fields .rr-error-summary { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #fff2f0; color: #cf1322; font-size: 12px; line-height: 18px; }
+.repair-fields .rr-error-summary[hidden] { display: none !important; }
+.repair-fields .rr-vehicle-card { padding: 12px; margin: 0 0 8px; border: 1px solid #eef0f3; border-radius: 10px; background: #f7f8fa; outline: none; }
+.repair-fields .rr-vehicle-card:focus-visible { box-shadow: 0 0 0 2px #e6f4ff; border-color: #1677ff; }
+.repair-fields .rr-vehicle-card[aria-invalid="true"] { border-color: #ff4d4f; background: #fff2f0; }
+.repair-fields .rr-vehicle-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.repair-fields .rr-vehicle-plate { color: #1f2329; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: .3px; }
+.repair-fields .rr-vehicle-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; color: #00000073; font-size: 12px; line-height: 18px; }
+.repair-fields .rr-vehicle-meta b { color: #000000d9; font-weight: 500; overflow-wrap: anywhere; }
+.repair-fields .rr-context { margin-top: 12px; padding: 10px 12px; border: 1px solid #eef0f3; border-radius: 8px; background: #f7f8fa; }
+.repair-fields .rr-context .rr-hint { margin: 2px 0; }
+.repair-fields .rr-context .rr-hint:first-child { margin-top: 0; }
+.repair-fields .rr-picker { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff; color: #000000d9; font: inherit; text-align: left; cursor: pointer; }
+.repair-fields .rr-picker:focus { outline: none; border-color: #1677ff; box-shadow: 0 0 0 2px #e6f4ff; }
+.repair-fields .rr-picker[aria-invalid="true"] { border-color: #ff4d4f; }
+.repair-fields .rr-picker-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.repair-fields .rr-picker-action { flex: none; color: #1677ff; font-size: 13px; }
+.repair-fields .rr-picker.is-empty .rr-picker-main { color: #00000040; }
+.repair-fields .rr-station-info { margin-top: 12px; padding: 12px; border-radius: 8px; background: #f7f8fa; }
+.repair-fields .rr-station-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; margin-top: 6px; font-size: 13px; line-height: 20px; }
+.repair-fields .rr-station-row:first-child { margin-top: 0; }
+.repair-fields .rr-station-row > span:first-child { color: #00000073; }
+.repair-fields .rr-station-row > span:last-child { overflow-wrap: anywhere; }
+/* 弹窗模式：弹层本身为白底，不再叠加卡片或分组分隔条，与整页保持同一连续表单结构 */
+.repair-fields[data-mode="sheet"] .rr-section { margin: 0 0 20px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.repair-fields[data-mode="sheet"] .rr-section:last-child { margin-bottom: 0; }
+
+/* 现场材料 */
+.rr-media-field { margin-top: 16px; }
+.rr-media-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: #000000d9; font-size: 14px; line-height: 22px; }
+.rr-media-label { font-weight: 400; }
+.rr-optional { margin-left: 4px; color: #00000073; font-size: 12px; }
+.rr-media-count { flex: none; color: #00000040; font-size: 12px; }
+.rr-capture-actions { display: flex; gap: 8px; }
+.rr-capture { position: relative; overflow: hidden; flex: 1; min-height: 64px; border: 1px dashed #d9d9d9; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #00000073; font-size: 12px; line-height: 18px; cursor: pointer; }
+.rr-capture svg { width: 22px; height: 22px; }
+.rr-capture input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.rr-media-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.rr-media-grid:empty { display: none; }
+.rr-media-tile { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #f0f0f0; }
+.rr-media-tile img, .rr-media-tile video { width: 100%; height: 100%; object-fit: cover; }
+.rr-media-remove { position: absolute; right: 0; top: 0; width: 28px; height: 28px; border: 0; border-radius: 0 0 0 8px; background: #0009; color: #fff; font-size: 16px; line-height: 28px; cursor: pointer; }
+.rr-media-existing { margin-bottom: 8px; }
+.rr-media-existing-label { display: block; margin-bottom: 6px; color: #00000073; font-size: 12px; line-height: 18px; }
+
+/* 底部选择器 */
+.rr-picker-dialog { position: fixed; inset: auto 0 0 0; width: 100%; max-width: 430px; max-height: 86vh; margin: 0 auto; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: #fff; color: #000000d9; font: 14px/1.6 'PingFang SC', 'Microsoft YaHei', sans-serif; overflow: hidden; }
+.rr-picker-dialog::backdrop { background: #00000073; }
+.rr-picker-handle { width: 36px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: #d8dadf; }
+.rr-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px 12px; border-bottom: 1px solid #f0f1f2; }
+.rr-picker-head h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.rr-picker-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: #f5f5f5; color: #00000073; font-size: 22px; line-height: 36px; cursor: pointer; }
+.rr-picker-body { max-height: 60vh; overflow-y: auto; padding: 16px; }
+.rr-picker-field { display: block; margin-bottom: 12px; }
+.rr-picker-field > span { display: block; margin-bottom: 6px; color: #000000d9; font-size: 14px; font-weight: 400; line-height: 22px; }
+.rr-picker-field select, .rr-picker-field input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff; color: #000000d9; font: inherit; }
+.rr-picker-field select:focus, .rr-picker-field input:focus { outline: none; border-color: #1677ff; box-shadow: 0 0 0 2px #e6f4ff; }
+.rr-picker-error { margin: 0 0 8px; color: #cf1322; font-size: 12px; line-height: 18px; }
+.rr-picker-error[hidden] { display: none !important; }
+.rr-picker-actions { display: flex; gap: 10px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid #f0f1f2; background: #fff; }
+.rr-picker-actions button { flex: 1; height: 44px; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.rr-btn-secondary { border: 1px solid #e8e8e8; background: #fff; color: #000000d9; }
+.rr-btn-primary { border: 1px solid #1677ff; background: #1677ff; color: #fff; }
+.rr-station-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff; }
+.rr-station-search svg { width: 18px; height: 18px; flex: none; color: #00000073; }
+.rr-station-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: #000000d9; font: inherit; }
+.rr-station-list { margin-top: 12px; }
+.rr-station-option { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; padding: 12px; margin-bottom: 8px; border: 1px solid #e8e8e8; border-radius: 10px; background: #fff; color: #000000d9; text-align: left; font: inherit; cursor: pointer; }
+.rr-station-option.is-selected { border-color: #1677ff; background: #e6f4ff; }
+.rr-station-option-main { min-width: 0; }
+.rr-station-option-main strong { display: block; font-size: 14px; line-height: 21px; font-weight: 600; }
+.rr-station-option-main small { display: block; margin-top: 2px; color: #00000073; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.rr-station-mark { flex: none; padding: 1px 6px; border-radius: 4px; background: #e6f4ff; color: #1677ff; font-size: 11px; line-height: 18px; }
+.rr-station-empty { padding: 32px 12px; color: #00000073; font-size: 13px; text-align: center; }
+.rr-station-empty[hidden] { display: none !important; }
+
+/* 成功态 */
+.rr-success { padding: 8px 0; text-align: center; }
+.rr-success-icon { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; background: #f6ffed; color: #389e0d; display: grid; place-items: center; font-size: 28px; font-weight: 600; }
+.rr-success h2 { margin: 0 0 6px; color: #000000d9; font-size: 18px; line-height: 26px; font-weight: 600; }
+.rr-success-order { margin: 0 0 16px; color: #00000073; font-size: 13px; line-height: 20px; }
+.rr-success-order strong { color: #1677ff; font-size: 15px; }
+.rr-success-list { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px 12px; margin: 0; padding: 12px; border-radius: 8px; background: #f7f8fa; text-align: left; font-size: 13px; line-height: 20px; }
+.rr-success-list dt { color: #00000073; }
+.rr-success-list dd { margin: 0; color: #000000d9; overflow-wrap: anywhere; }
+.rr-success-note { margin: 14px 0 0; color: #00000073; font-size: 12px; line-height: 18px; text-align: left; }
+
+/* 放弃确认 */
+.rr-confirm-dialog { width: calc(100% - 48px); max-width: 320px; margin: auto; padding: 0; border: 0; border-radius: 16px; background: #fff; color: #000000d9; font: 14px/1.6 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.rr-confirm-dialog::backdrop { background: #00000073; }
+.rr-confirm-card { padding: 24px 20px 20px; text-align: center; }
+.rr-confirm-card h3 { margin: 0 0 6px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.rr-confirm-card p { margin: 0 0 18px; color: #00000073; font-size: 14px; line-height: 22px; }
+.rr-confirm-actions { display: flex; gap: 8px; }
+.rr-confirm-actions button { flex: 1; height: 40px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.rr-confirm-actions [data-cancel] { border: 1px solid #e8e8e8; background: #fff; color: #000000d9; }
+.rr-confirm-actions [data-confirm] { border: 1px solid #1677ff; background: #1677ff; color: #fff; }
+
+@media (max-width: 360px) {
+  .rr-success-list { grid-template-columns: 64px minmax(0, 1fr); }
+}

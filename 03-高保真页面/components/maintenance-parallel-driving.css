@@ -1,0 +1,41 @@
+/* 单车地图、运维地图共用的平行驾驶请求弹窗。 */
+.parallel-driving-wrap{position:fixed;inset:0;z-index:1150;display:flex;align-items:flex-end;justify-content:center}
+.parallel-driving-wrap[hidden],.parallel-driving-wrap [hidden]{display:none!important}
+.parallel-driving-backdrop{position:absolute;inset:0;width:100%;border:0;background:rgba(0,0,0,.46)}
+.parallel-driving-sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:430px;max-height:90vh;max-height:90dvh;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.16);animation:location-sheet-up .2s ease-out}
+.parallel-driving-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid #e8e8e8}
+.parallel-driving-head h2{margin:0;font-size:18px;font-weight:600;line-height:26px;color:var(--text)}
+.parallel-driving-close{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:#f5f5f5;color:var(--muted);font-size:22px;line-height:1}
+.parallel-driving-form{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.parallel-driving-field{margin-bottom:16px}
+.parallel-driving-label{display:block;margin-bottom:8px;font-size:14px;line-height:22px;color:var(--text)}
+.parallel-driving-vehicle{width:100%;height:44px;padding:0 12px;border:1px solid #e8e8e8;border-radius:8px;background:#f5f5f5;color:var(--text);font:inherit;font-size:16px;font-weight:500}
+.parallel-driving-field-hint{margin-top:6px;font-size:12px;line-height:18px;color:var(--muted)}
+.parallel-driving-input{display:flex;align-items:stretch;gap:8px}
+.parallel-driving-input textarea{flex:1;min-width:0;width:100%;min-height:120px;padding:10px 12px;resize:none;border:1px solid #e8e8e8;border-radius:8px;background:#fff;color:var(--text);font:inherit;font-size:14px;line-height:22px}
+.parallel-driving-input textarea::placeholder{color:#00000040}
+.parallel-driving-input textarea:focus{outline:0;border-color:#1677ff;box-shadow:0 0 0 2px #e6f4ff}
+.parallel-driving-input textarea[aria-invalid="true"]{border-color:#ff4d4f}
+.parallel-driving-input textarea:read-only{background:#f5f5f5}
+.parallel-driving-voice{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:64px;border:1px solid #1677ff;border-radius:8px;background:#e6f4ff;color:#1677ff;font:inherit;font-size:14px}
+.parallel-driving-voice svg{width:24px;height:24px}
+.parallel-driving-voice[aria-pressed="true"]{background:#1677ff;color:#fff}
+.parallel-driving-input-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:6px;font-size:12px;line-height:18px;color:var(--muted)}
+.parallel-driving-count{flex:none;font-variant-numeric:tabular-nums}
+.parallel-driving-error{margin-top:8px;color:#ff4d4f;font-size:12px;line-height:18px}
+.parallel-driving-note{margin-top:16px;padding:10px 12px;border-radius:8px;background:#e6f4ff;color:#0958d9;font-size:12px;line-height:18px}
+.parallel-driving-actions{display:flex;gap:12px;margin-top:20px}
+.parallel-driving-actions button{flex:1;height:44px;border:1px solid #e8e8e8;border-radius:8px;background:#fff;color:var(--text);font:inherit;font-size:16px;font-weight:500}
+.parallel-driving-actions .parallel-driving-submit,.parallel-driving-actions .parallel-driving-done{border-color:#1677ff;background:#1677ff;color:#fff}
+.parallel-driving-actions .parallel-driving-secondary{border-color:#e5e6eb;background:#fff;color:#4e5969}
+.parallel-driving-wrap button:active{opacity:.85}
+.parallel-driving-wrap button:disabled{opacity:.5;cursor:default}
+.parallel-driving-wrap button:focus-visible{outline:2px solid #1677ff;outline-offset:2px}
+.parallel-driving-success{overflow-y:auto;padding:24px 16px calc(16px + env(safe-area-inset-bottom));text-align:center}
+.parallel-driving-success-icon{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 16px;border-radius:50%;background:#f6ffed;color:#52c41a}
+.parallel-driving-success-icon svg{width:30px;height:30px}
+.parallel-driving-success h3{font-size:18px;line-height:26px;font-weight:600}
+.parallel-driving-success p{margin-top:8px;color:var(--muted);font-size:14px;line-height:22px}
+.parallel-driving-success p.parallel-driving-id{margin-top:4px;color:#86909c;font-size:12px;line-height:18px;font-variant-numeric:tabular-nums}
+.parallel-driving-demo{margin-top:8px;color:var(--muted);font-size:12px;line-height:18px}
+body.parallel-driving-open{overflow:hidden}

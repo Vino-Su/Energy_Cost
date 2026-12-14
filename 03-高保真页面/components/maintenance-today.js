@@ -1,4 +1,4 @@
-/* 今日维护：聚合当前用户今日任务，按车辆展示标识、距离、车辆状态与最后定位时间。 */
+/* 今日运维：聚合当前用户今日任务，按车辆展示标识、距离、车辆状态与最后定位时间。 */
 (function () {
   'use strict';
   var api = window.MaintenanceTasks;
@@ -12,27 +12,45 @@
     { key: 'remote', label: '3公里以上' },
     { key: 'unknown', label: '距离未知' }
   ];
-  var FILTER_LABELS = { all: '不限距离', near: '300米内', mid: '300米–1公里', far: '1–3公里', remote: '3公里以上', unknown: '距离未知', running: '进行中', overdue: '已逾期', done: '已完成' };
+  var STATUS_LABELS = { all: '待处理', running: '进行中', overdue: '已逾期', done: '已完成' };
+  var DISTANCE_LABELS = { near: '300米内', mid: '300米–1公里', far: '1–3公里', remote: '3公里以上', unknown: '距离未知' };
+  var VEHICLE_STATUS_FILTERS = [
+    { key: 'online', label: '在线' },
+    { key: 'offline', label: '离线' },
+    { key: 'sleep', label: '休眠' },
+    { key: 'charging', label: '充电' }
+  ];
+  var VEHICLE_STATUS_KEYS = { online: 'online', offline: 'offline', sleep: 'sleep', charging: 'charging' };
   var BAND_ORDER = { near: 0, mid: 1, far: 2, remote: 3, unknown: 4 };
   var KIND_ORDER = { overdue: 0, running: 1, pending: 2, done: 3 };
   var ICON = {
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>',
-    nav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3 3 7.5L21 3Z"/><path d="m10.5 13.5 4.5-4.5"/></svg>',
+    locate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
         chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+    filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
     empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
     wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L3 18l3 3 6.5-6.5a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-2.4z"/></svg>',
     box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>'
   };
-  var state = { filter: 'all', stationId: '', workType: 'all', doneOpen: false, expanded: {}, materialKeys: [] };
-  var stationItems = [], stationLoad = 'loading';
+  var state = { filter: 'all', distance: '', vehicleStatus: '', workType: 'all', doneOpen: false, expanded: {}, materialKeys: [], mapOpen: false };
+  var filterDraft = { distance: '', vehicleStatus: '' };
+  var MAP_STATUS_CLASS = { '在线': 'online', '离线': 'offline', '休眠': 'sleeping', '充电': 'charging' };
+  var lastData = null;
+  var mapReturnScroll = null;
   var dynamicErrorNotified = false;
   var role = api ? api.role : CityStewardRole.getCurrentRole().id;
-  var DYNAMIC_STATUS_LABELS = { pending: '待处理', running: '进行中', overdue: '已逾期', completed: '已完成' };
+  var DYNAMIC_STATUS_LABELS = { pending: '待处理', running: '进行中', overdue: '已逾期', completed: '已完成', 'late-completed': '逾期完成', transferred: '已转派', terminated: '已终止' };
 
   function esc(v) { return api ? api.esc(v) : String(v == null ? '' : v); }
   function todayKey() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }); }
-  function isFinished(t) { return ['completed', 'late-completed', 'invalid'].indexOf(t.status) > -1; }
+  function isFinished(t) { return ['completed', 'late-completed', 'transferred', 'terminated', 'invalid'].indexOf(t.status) > -1; }
   function isDoneToday(t) { return ['completed', 'late-completed'].indexOf(t.status) > -1 && (t.completedAt || '').slice(0, 10) === todayKey(); }
+  // 即时任务已完成口径：今日完成或逾期完成，且完成人为当前登录人员；不含已转派、已终止。
+  function isDynamicDoneToday(order) { return isDoneToday(order); }
+  function isMyDynamicDone(order) {
+    if (!isDynamicDoneToday(order)) return false;
+    return order.ownerId ? order.ownerId === api.actor.id : order.completedBy === api.actor.name;
+  }
   function inToday(t) {
     if (t.status === 'invalid') return false;
     if (isDoneToday(t)) return true;
@@ -51,7 +69,7 @@
     if (t.status === 'running') return 'running';
     return 'pending';
   }
-  function dynamicKind(order) { return order.status === 'overdue' ? 'overdue' : order.status === 'running' ? 'running' : ['completed','late-completed'].includes(order.status) ? 'done' : 'pending'; }
+  function dynamicKind(order) { return order.status === 'overdue' ? 'overdue' : order.status === 'running' ? 'running' : ['completed','late-completed','transferred','terminated'].includes(order.status) ? 'done' : 'pending'; }
   function dynamicLabel(order) { return DYNAMIC_STATUS_LABELS[order.status] || order.status || '待处理'; }
   function formatDistance(m) {
     if (m == null) return '—';
@@ -68,6 +86,10 @@
     if (online === 'charging' || operation === 'charging') return '充电';
     if (online === 'online' || online === 'working' || operation === 'working' || operation === 'idle') return '在线';
     return '';
+  }
+  function vehicleStatusKey(status) {
+    var label = vehicleStatusLabel(status);
+    return { '在线': 'online', '离线': 'offline', '休眠': 'sleep', '充电': 'charging' }[label] || '';
   }
   function bandOf(distance) {
     if (distance == null || !isFinite(distance)) return 'unknown';
@@ -89,39 +111,6 @@
     var distance = status && status.distance != null ? status.distance : null;
     return { status: status, distance: distance, band: bandOf(distance), offline: !!(status && status.onlineStatus === 'offline') };
   }
-  function projectStations() {
-    return stationItems;
-  }
-  async function loadStations() {
-    stationLoad = 'loading';
-    try {
-      // 正式接口通过 list(projectId) 返回 Promise<Array<{id,name,projectId?}>>；原型复用项目站点数据。
-      var service = window.MaintenanceStationService;
-      var items = await (service && typeof service.list === 'function' ? service.list(project.id) : loc && typeof loc.getProjectStations === 'function' ? loc.getProjectStations(project.id) : (loc && loc.stations || []));
-      if (!Array.isArray(items)) throw new Error('运维站数据格式异常');
-      var seen = {};
-      stationItems = items.filter(function (s) {
-        if (!s || !s.id || !s.name || (s.projectId && s.projectId !== project.id) || seen[s.id]) return false;
-        seen[s.id] = true; return true;
-      }).map(function (s) { return { id: String(s.id), name: String(s.name) }; });
-      stationLoad = 'ready';
-      if (state.stationId && !stationItems.some(function (s) { return s.id === state.stationId; })) {
-        state.stationId = ''; toast('该运维站已不可用，已展示全部车辆');
-      }
-    } catch (error) {
-      stationLoad = 'error';
-      toast('运维站加载失败，请重试');
-    }
-  }
-  function selectedStationLabel() {
-    if (!state.stationId) return '全部运维站';
-    var item = projectStations().find(function (s) { return s.id === state.stationId; });
-    return item ? item.name : '全部运维站';
-  }
-  function stationMatches(vehicle) {
-    if (!state.stationId) return true;
-    return !!(vehicle.info && vehicle.info.status && vehicle.info.status.stationState === 'in' && vehicle.info.status.stationId === state.stationId);
-  }
   function distanceHtml(info) {
     if (info.distance == null) return '<span class="vehicle-distance muted">距离未知</span>';
     return '<span class="vehicle-distance">距您 ' + formatDistance(info.distance) + (info.offline ? '<span class="vehicle-distance-note">末次</span>' : '') + '</span>';
@@ -138,23 +127,10 @@
   function vehicleLabel(vehicle) {
     return vehicleName(vehicle) || '目标车辆';
   }
-  function navButton(vehicle, info) {
+  function locateButton(vehicle) {
+    if (!vehicle.network) return '';
     var label = vehicleLabel(vehicle);
-    return '<button type="button" class="vehicle-nav" data-vehicle-nav="' + esc(vehicle.network) + '" data-nav-label="' + esc(label) + '" data-nav-offline="' + (info.offline ? '1' : '0') + '" title="导航到 ' + esc(label) + '" aria-label="导航到 ' + esc(label) + '">' + ICON.nav + '</button>';
-  }
-  function openVehicleNavigation(button) {
-    var network = button.getAttribute('data-vehicle-nav');
-    var label = button.getAttribute('data-nav-label') || '目标车辆';
-    var offline = button.getAttribute('data-nav-offline') === '1';
-    var record = loc && typeof loc.getVehicle === 'function' && network ? loc.getVehicle(network) : null;
-    var lat = record ? Number(record.lat) : NaN;
-    var lng = record ? Number(record.lng) : NaN;
-    if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) { toast('暂无车辆位置，无法导航'); return; }
-    if (offline) toast('车辆离线，按末次位置导航');
-    // 固定唤起高德地图；目的地为车辆最新有效坐标，离线车辆使用末次上报位置。
-    var url = 'https://uri.amap.com/navigation?to=' + lng.toFixed(6) + ',' + lat.toFixed(6) + ',' + encodeURIComponent(label) +
-      '&mode=car&policy=1&coordinate=gaode&callnative=1&src=kuwashi-city-steward';
-    window.open(url, '_blank', 'noopener,noreferrer');
+    return '<button type="button" class="vehicle-locate" data-vehicle-locate="' + esc(vehicle.network) + '" data-locate-label="' + esc(label) + '" title="查看 ' + esc(label) + ' 实时位置" aria-label="查看 ' + esc(label) + ' 实时位置">' + ICON.locate + '</button>';
   }
   var STATUS_TAG_CLASS = { '在线': 'online', '离线': 'offline', '休眠': 'sleep', '充电': 'charging' };
   // 车辆状态以标签展示，最后定位时间作为次要文字紧随其后；缺失项省略，不留分隔符。
@@ -169,15 +145,22 @@
     }
     return parts.join('');
   }
-  function matchesFilter(vehicle, key) {
-    if (!stationMatches(vehicle)) return false;
+  // 任务状态筛选：只判断车辆在当前工作类型下是否有对应状态的周期/即时工作。
+  function matchesStatus(vehicle, key) {
     var eligibleTasks = state.workType === 'dynamic' ? [] : vehicle.tasks;
     var eligibleOrders = state.workType === 'plan' ? [] : vehicle.dynamicOrders;
-    var active = eligibleTasks.some(function(t){return taskKind(t)!=='done';}) || eligibleOrders.length > 0;
+    var active = eligibleTasks.some(function(t){return taskKind(t)!=='done';}) || eligibleOrders.some(function(o){return dynamicKind(o)!=='done';});
     if (key === 'all') return active;
-    if (key === 'done') return eligibleTasks.some(function(t){return taskKind(t)==='done';});
-    if (key === 'running' || key === 'overdue') return eligibleTasks.some(function(t){return taskKind(t)===key;}) || eligibleOrders.some(function(t){return dynamicKind(t)===key;});
-    return active && vehicle.band === key;
+    if (key === 'done') return eligibleTasks.some(function(t){return taskKind(t)==='done';}) || eligibleOrders.some(function(o){return dynamicKind(o)==='done';});
+    if (key === 'running' || key === 'overdue') return eligibleTasks.some(function(t){return taskKind(t)===key;}) || eligibleOrders.some(function(o){return dynamicKind(o)===key;});
+    return false;
+  }
+  // 三个独立筛选维度取交集：任务状态、距离、车辆状态。
+  function matchesFilter(vehicle, key) {
+    if (!matchesStatus(vehicle, key)) return false;
+    if (state.distance && vehicle.band !== state.distance) return false;
+    if (state.vehicleStatus && vehicle.vehicleStatusKey !== state.vehicleStatus) return false;
+    return true;
   }
   function scopedVehicles(data) {
     return data.vehicles.filter(function (v) { return matchesFilter(v, state.filter); });
@@ -190,20 +173,31 @@
     return list;
   }
   function initFilterFromUrl() {
-    var type = new URLSearchParams(location.search).get('workType');
+    var params = new URLSearchParams(location.search);
+    var type = params.get('workType');
     if (['all','plan','dynamic'].includes(type)) state.workType = type;
-    var key = new URLSearchParams(location.search).get('filter');
-    if (key && FILTER_LABELS[key]) state.filter = key;
-    state.stationId = new URLSearchParams(location.search).get('station') || '';
-    if (state.stationId && stationLoad === 'ready' && !projectStations().some(function (s) { return s.id === state.stationId; })) state.stationId = '';
+    // 兼容旧链接：filter 同时承载过任务状态与距离段。
+    var legacy = params.get('filter') || '';
+    if (legacy && STATUS_LABELS[legacy]) state.filter = legacy;
+    else if (legacy && DISTANCE_LABELS[legacy]) state.distance = legacy;
+    var status = params.get('status');
+    if (status && STATUS_LABELS[status]) state.filter = status;
+    var distance = params.get('distance');
+    if (distance && DISTANCE_LABELS[distance]) state.distance = distance;
+    var vehicleStatus = params.get('vehicleStatus');
+    if (vehicleStatus && VEHICLE_STATUS_KEYS[vehicleStatus]) state.vehicleStatus = vehicleStatus;
   }
   function backUrlWithFilter() {
     var url = new URL(location.href);
     url.searchParams.delete('restore');
-    if (state.filter === 'all') url.searchParams.delete('filter');
-    else url.searchParams.set('filter', state.filter);
-    if (state.stationId) url.searchParams.set('station', state.stationId);
-    else url.searchParams.delete('station');
+    url.searchParams.delete('filter');
+    url.searchParams.delete('station');
+    if (state.filter === 'all') url.searchParams.delete('status');
+    else url.searchParams.set('status', state.filter);
+    if (state.distance) url.searchParams.set('distance', state.distance);
+    else url.searchParams.delete('distance');
+    if (state.vehicleStatus) url.searchParams.set('vehicleStatus', state.vehicleStatus);
+    else url.searchParams.delete('vehicleStatus');
     url.searchParams.set('workType', state.workType);
     return url.href;
   }
@@ -218,7 +212,7 @@
     meta.push(kind === 'done' ? '完成 ' + esc(t.completedAt || '未记录') : t.deadline ? '截止 ' + esc(t.deadline) : '未设置截止时间');
     var issueHtml = issues.total ? '<span class="task-issue">异常 ' + issues.done + '/' + issues.total + '</span>' : '';
     return '<a class="today-task" href="' + esc(api.detailUrl(t.id)) + '&from=today">' +
-      '<div class="task-top"><span class="work-type-tag plan">日常维护</span><span class="task-title" title="' + esc(t.plan) + '">' + esc(t.plan) + '</span><span class="tag ' + esc(t.status) + '">' + esc(t.statusText) + '</span></div>' +
+      '<div class="task-top"><span class="work-type-tag plan">周期运维</span><span class="task-title" title="' + esc(t.plan) + '">' + esc(t.plan) + '</span><span class="tag ' + esc(t.status) + '">' + esc(t.statusText) + '</span></div>' +
       '<div class="task-bottom"><span class="task-meta-inline' + (t.status === 'overdue' ? ' late' : '') + '">' + meta.join(' · ') + '</span><span class="task-right">' + issueHtml + '<span class="task-action ' + actionClass + '">' + action + '</span></span></div>' +
       '</a>';
   }
@@ -227,10 +221,13 @@
     var actionClass = kind === 'done' ? 'view' : (kind === 'running' ? 'continue' : '');
     var name = api.dynamicActionName(order);
     var desc = order.description || '未填写问题描述';
-    var due = order.deadline ? '截止 ' + api.shortDeadline(order.deadline) : '';
+    // 已完成卡片的第三行展示实际完成时间，其余状态仍展示截止时间。
+    var timeText = kind === 'done'
+      ? (order.completedAt ? '完成 ' + api.shortDeadline(order.completedAt) : '')
+      : (order.deadline ? '截止 ' + api.shortDeadline(order.deadline) : '');
     return '<a class="today-dynamic-order" href="maintenance-dynamic-order-detail.html?id=' + encodeURIComponent(order.id) + '&role=' + encodeURIComponent(role) + '&from=today" data-dynamic-order>' +
-      '<div class="dynamic-order-top"><span class="work-type-tag dynamic">动态运维</span><span class="dynamic-order-title" title="' + esc(name) + '">' + esc(name) + '</span><span class="tag ' + esc(order.status) + '">' + esc(dynamicLabel(order)) + '</span></div>' +
-      '<div class="dynamic-order-bottom"><span class="dynamic-order-desc" title="' + esc(desc) + '">' + esc(desc) + '</span>' + (due ? '<span class="dynamic-order-due' + (kind === 'overdue' ? ' late' : '') + '">' + esc(due) + '</span>' : '') + '<span class="dynamic-order-action ' + actionClass + '">' + action + '</span></div>' +
+      '<div class="dynamic-order-top"><span class="work-type-tag dynamic">即时运维</span><span class="dynamic-order-title" title="' + esc(name) + '">' + esc(name) + '</span><span class="tag ' + esc(order.status) + '">' + esc(dynamicLabel(order)) + '</span></div>' +
+      '<div class="dynamic-order-bottom">' + (api.dynamicTypeTag ? api.dynamicTypeTag(order) : '') + '<span class="dynamic-order-desc" title="' + esc(desc) + '">' + esc(desc) + '</span>' + (timeText ? '<span class="dynamic-order-due' + (kind === 'overdue' ? ' late' : '') + '">' + esc(timeText) + '</span>' : '') + '<span class="dynamic-order-action ' + actionClass + '">' + action + '</span></div>' +
       '</a>';
   }
   function workItemSort(a, b) {
@@ -288,13 +285,14 @@
     var workItems = tasks.map(function (item) { return { kind: 'task', item: item }; }).concat(dynamicOrders.map(function (item) { return { kind: 'dynamic', item: item }; })).sort(workItemSort);
     var identity = vehicleName(vehicle) || '车辆';
     var locationLine = locationLineHtml(info);
+    var locate = locateButton(vehicle);
     var expanded = !!state.expanded[vehicle.key];
-    // 日常维护与动态运维合并为统一列表，按工作优先级排序，默认展示前2条。
+    // 周期运维与即时运维合并为统一列表，按工作优先级排序，默认展示前2条。
     var shownItems = expanded ? workItems : workItems.slice(0, 2);
     var hiddenCount = workItems.length - shownItems.length;
     var more = workItems.length > 2 ? '<button type="button" class="more-tasks" data-expand-tasks="' + esc(vehicle.key) + '" aria-expanded="' + expanded + '"><span>' + (expanded ? '收起其他工作' : '另有 ' + hiddenCount + ' 项工作') + '</span><span class="more-chevron' + (expanded ? ' up' : '') + '">' + ICON.chevron + '</span></button>' : '';
     return '<article class="today-vehicle" data-group="' + band + '">' +
-      '<div class="vehicle-head"><span class="vehicle-plate" title="' + esc(identity) + '">' + esc(identity) + '</span><span class="vehicle-head-right">' + distanceHtml(info) + navButton(vehicle, info) + '</span></div>' +
+      '<div class="vehicle-head"><span class="vehicle-plate" title="' + esc(identity) + '">' + esc(identity) + '</span><span class="vehicle-head-right">' + distanceHtml(info) + locate + '</span></div>' +
       (locationLine ? '<div class="vehicle-location-line">' + locationLine + '</div>' : '') +
       (state.filter === 'done' ? '' : preparationLine(vehicle, tasks)) +
       '<div class="vehicle-tasks">' + shownItems.map(function (item) { return item.kind === 'dynamic' ? dynamicOrderRow(item.item) : taskRow(item.item); }).join('') + more + '</div>' +
@@ -303,8 +301,16 @@
   function build() {
     var today = todayKey();
     var tasks = api.all().filter(inToday).filter(isMine);
-    var dynamicOrders = [], dynamicError = false;
-    try { dynamicOrders = api.dynamicAll ? api.dynamicAll().filter(function (order) { return !['completed','late-completed','invalid','cancelled'].includes(order.status); }) : []; }
+    var dynamicOrders = [], dynamicActive = [], dynamicError = false;
+    try {
+      dynamicOrders = api.dynamicAll ? api.dynamicAll().filter(function (order) {
+        if (['invalid', 'cancelled', 'transferred', 'terminated'].indexOf(order.status) > -1) return false;
+        // 已完成仅纳入本人今日完成的任务；未完成沿用项目全量口径。
+        if (['completed', 'late-completed'].indexOf(order.status) > -1) return isMyDynamicDone(order);
+        return true;
+      }) : [];
+      dynamicActive = dynamicOrders.filter(function (order) { return dynamicKind(order) !== 'done'; });
+    }
     catch(error) { dynamicError = true; }
     var map = {}, vehicles = [];
     tasks.forEach(function (t) {
@@ -324,6 +330,7 @@
       v.dynamicOrders = v.dynamicOrders || [];
       v.info = locationInfo(v);
       v.band = v.info.band;
+      v.vehicleStatusKey = vehicleStatusKey(v.info.status);
       v.flags = { overdue: false, running: false, pending: false, done: false };
       v.tasks.forEach(function (t) { v.flags[taskKind(t)] = true; });
       v.dynamicOrders.forEach(function (order) { v.flags[dynamicKind(order)] = true; });
@@ -340,31 +347,47 @@
       var mb = b.info.distance != null ? b.info.distance : Infinity;
       return ma - mb;
     });
-    var counts = { all: 0, near: 0, mid: 0, far: 0, remote: 0, unknown: 0, running: 0, overdue: 0, done: 0 };
+    // 计数口径：任务状态按当前工作类型统计；距离与车辆状态在任务状态下统计，组内不叠加另一组条件。
+    var counts = { all: 0, near: 0, mid: 0, far: 0, remote: 0, unknown: 0, running: 0, overdue: 0, done: 0, vehicleStatus: { online: 0, offline: 0, sleep: 0, charging: 0 } };
     vehicles.forEach(function (v) {
-      if (v.flags.done && stationMatches(v)) counts.done++;
-      if (!matchesFilter(v, 'all')) return;
+      if (matchesStatus(v, 'done')) counts.done++;
+      if (!matchesStatus(v, 'all')) return;
       counts.all++;
       counts[v.band]++;
-      if (matchesFilter(v,'running')) counts.running++;
-      if (matchesFilter(v,'overdue')) counts.overdue++;
+      if (v.vehicleStatusKey) counts.vehicleStatus[v.vehicleStatusKey]++;
+      if (matchesStatus(v,'running')) counts.running++;
+      if (matchesStatus(v,'overdue')) counts.overdue++;
     });
     var doneTasks = tasks.filter(function (t) { return taskKind(t) === 'done'; }).sort(function (a, b) { return String(b.completedAt || '').localeCompare(String(a.completedAt || '')); });
     var completedVehicles = vehicles.filter(function (v) {
       return v.tasks.length > 0 && v.tasks.every(function (t) { return taskKind(t) === 'done'; });
     }).length;
     var pendingTasks = tasks.filter(function (t) { return taskKind(t) !== 'done'; }).length;
-    return { today: today, tasks: tasks, dynamicOrders: dynamicOrders, dynamicError: dynamicError, vehicles: vehicles, planVehicleCount: vehicles.filter(function(v){return v.tasks.length;}).length, counts: counts, doneTasks: doneTasks, completedVehicles: completedVehicles, pendingTasks: pendingTasks, workCount: pendingTasks + dynamicOrders.length };
+    // 全部工作合计口径：周期运维与即时运维合并统计任务与车辆完成情况。
+    var dynamicDoneCount = dynamicOrders.filter(function (o) { return dynamicKind(o) === 'done'; }).length;
+    // 即时运维 Tab 统计：任务与车辆均按本人完成数/当前范围总数展示。
+    var dynamicVehicles = vehicles.filter(function (v) { return v.dynamicOrders.length > 0; });
+    var dynamicVehicleCount = dynamicVehicles.length;
+    var dynamicCompletedVehicles = dynamicVehicles.filter(function (v) {
+      return v.dynamicOrders.every(function (o) { return dynamicKind(o) === 'done'; });
+    }).length;
+    var totalWorkTasks = tasks.length + dynamicOrders.length;
+    var doneWorkTasks = doneTasks.length + dynamicDoneCount;
+    var totalVehicles = vehicles.length;
+    var completedVehiclesAll = vehicles.filter(function (v) {
+      return (v.tasks.length + v.dynamicOrders.length) > 0 &&
+        v.tasks.every(function (t) { return taskKind(t) === 'done'; }) &&
+        v.dynamicOrders.every(function (o) { return dynamicKind(o) === 'done'; });
+    }).length;
+    return { today: today, tasks: tasks, dynamicOrders: dynamicOrders, dynamicActive: dynamicActive, dynamicError: dynamicError, vehicles: vehicles, planVehicleCount: vehicles.filter(function(v){return v.tasks.length;}).length, counts: counts, doneTasks: doneTasks, completedVehicles: completedVehicles, pendingTasks: pendingTasks, workCount: pendingTasks + dynamicActive.length, dynamicDoneCount: dynamicDoneCount, dynamicVehicleCount: dynamicVehicleCount, dynamicCompletedVehicles: dynamicCompletedVehicles, totalWorkTasks: totalWorkTasks, doneWorkTasks: doneWorkTasks, totalVehicles: totalVehicles, completedVehiclesAll: completedVehiclesAll };
   }
   function renderHero(data) {
     var running = data.tasks.filter(function (t) { return t.status === 'running'; }).length;
     var overdue = data.tasks.filter(function (t) { return t.status === 'overdue'; }).length;
-    var dynTotal = data.dynamicOrders.length;
-    var dynRunning = data.dynamicOrders.filter(function (o) { return o.status === 'running'; }).length;
-    var dynOverdue = data.dynamicOrders.filter(function (o) { return o.status === 'overdue'; }).length;
-    var dynVehicleMap = {};
-    data.dynamicOrders.forEach(function (o) { dynVehicleMap[o.network || o.plate || o.id] = 1; });
-    var dynVehicles = Object.keys(dynVehicleMap).length;
+    var dynTotal = data.dynamicActive.length;
+    var dynRunning = data.dynamicActive.filter(function (o) { return o.status === 'running'; }).length;
+    var dynOverdue = data.dynamicActive.filter(function (o) { return o.status === 'overdue'; }).length;
+    var dynDone = data.dynamicDoneCount;
     var dynamicUnavailable = !!data.dynamicError;
     var pendingActive = state.filter === 'all';
     var runningActive = state.filter === 'running';
@@ -373,35 +396,48 @@
     var tab = function (key, label) {
       return '<button type="button" class="hero-tab' + (state.workType === key ? ' active' : '') + '" role="tab" aria-selected="' + (state.workType === key) + '" data-work-type="' + key + '">' + label + '</button>';
     };
-    var tabs = '<div class="hero-tabs" role="tablist" aria-label="工作类型">' + tab('all', '全部工作') + tab('plan', '日常维护') + tab('dynamic', '动态运维') + '</div>';
-    var planProgress = '<div class="hero-progress" aria-label="计划完成进度">' +
-      '<div class="progress-item"><span class="progress-label">计划完成</span><strong><b>' + data.doneTasks.length + '</b><em>/' + data.tasks.length + ' 项</em></strong></div>' +
-      '<div class="progress-item"><span class="progress-label">计划车辆</span><strong><b>' + data.completedVehicles + '</b><em>/' + data.planVehicleCount + ' 辆</em></strong></div>' +
+    var tabs = '<div class="hero-tabs" role="tablist" aria-label="工作类型">' + tab('all', '全部工作') + tab('plan', '周期运维') + tab('dynamic', '即时运维') + '</div>';
+    var progressHtml = function (done, total, vehiclesDone, vehiclesTotal, label) {
+      return '<div class="hero-progress" aria-label="' + label + '">' +
+        '<div class="progress-item"><span class="progress-label">任务数</span><strong><b>' + done + '</b><em>/' + total + ' 项</em></strong></div>' +
+        '<div class="progress-item"><span class="progress-label">车辆数</span><strong><b>' + vehiclesDone + '</b><em>/' + vehiclesTotal + ' 辆</em></strong></div>' +
+        '</div>';
+    };
+    // 全部工作合计统计：任务与车辆均包含周期运维和即时运维两部分。
+    var allProgress = progressHtml(data.doneWorkTasks, data.totalWorkTasks, data.completedVehiclesAll, data.totalVehicles, '全部工作完成进度');
+    var allStatuses = '<div class="hero-statuses" aria-label="全部工作状态筛选">' +
+      '<button type="button" class="hero-status' + (pendingActive ? ' active' : '') + '" data-hero-filter="all" aria-pressed="' + pendingActive + '" aria-label="查看全部未完成工作，共 ' + (data.pendingTasks + dynTotal) + ' 项"><strong>' + (data.pendingTasks + dynTotal) + '<small>项</small></strong><span>待处理</span></button>' +
+      '<button type="button" class="hero-status' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中工作筛选车辆，共 ' + (running + dynRunning) + ' 项"><strong>' + (running + dynRunning) + '<small>项</small></strong><span>进行中</span></button>' +
+      '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (overdue + dynOverdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期工作筛选车辆，共 ' + (overdue + dynOverdue) + ' 项"><strong>' + (overdue + dynOverdue) + '<small>项</small></strong><span>已逾期</span></button>' +
+      '<button type="button" class="hero-status' + (doneActive ? ' active' : '') + '" data-hero-filter="done" aria-pressed="' + doneActive + '" aria-label="查看本人今日已完成工作，共 ' + (data.doneTasks.length + dynDone) + ' 项"><strong>' + (data.doneTasks.length + dynDone) + '<small>项</small></strong><span>已完成</span></button>' +
       '</div>';
+    var planProgress = progressHtml(data.doneTasks.length, data.tasks.length, data.completedVehicles, data.planVehicleCount, '周期运维完成进度');
     var planStatuses = '<div class="hero-statuses" aria-label="计划任务状态筛选">' +
       '<button type="button" class="hero-status' + (pendingActive ? ' active' : '') + '" data-hero-filter="all" aria-pressed="' + pendingActive + '" aria-label="查看待处理任务，共 ' + data.pendingTasks + ' 项任务"><strong>' + data.pendingTasks + '<small>项</small></strong><span>待处理</span></button>' +
       '<button type="button" class="hero-status' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中任务筛选车辆，共 ' + running + ' 项进行中任务"><strong>' + running + '<small>项</small></strong><span>进行中</span></button>' +
       '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (overdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期任务筛选车辆，共 ' + overdue + ' 项逾期任务"><strong>' + overdue + '<small>项</small></strong><span>已逾期</span></button>' +
       '<button type="button" class="hero-status' + (doneActive ? ' active' : '') + '" data-hero-filter="done" aria-pressed="' + doneActive + '" aria-label="查看今日已完成任务，共 ' + data.doneTasks.length + ' 项任务"><strong>' + data.doneTasks.length + '<small>项</small></strong><span>已完成</span></button>' +
       '</div>';
+    // 即时运维统计栏与全部工作、周期运维保持同一结构：任务数、车辆数均展示完成数/总数。
+    var dynamicProgress = dynamicUnavailable
+      ? '<div class="hero-progress" aria-label="即时运维完成进度">' +
+        '<div class="progress-item"><span class="progress-label">任务数</span><strong><b>—</b></strong></div>' +
+        '<div class="progress-item"><span class="progress-label">车辆数</span><strong><b>—</b></strong></div>' +
+        '</div>'
+      : progressHtml(dynDone, dynTotal + dynDone, data.dynamicCompletedVehicles, data.dynamicVehicleCount, '即时运维完成进度');
     var body;
     if (state.workType === 'dynamic') {
-      body = '<div class="hero-progress" aria-label="动态运维统计">' +
-        '<div class="progress-item"><span class="progress-label">未完成</span><strong><b>' + (dynamicUnavailable ? '—' : dynTotal) + '</b><em>单</em></strong></div>' +
-        '<div class="progress-item"><span class="progress-label">涉及车辆</span><strong><b>' + (dynamicUnavailable ? '—' : dynVehicles) + '</b><em>辆</em></strong></div>' +
-        '</div>' +
-        '<div class="hero-statuses three" aria-label="动态工单状态筛选">' +
-        '<button type="button" class="hero-status' + (pendingActive ? ' active' : '') + '" data-hero-filter="all" aria-pressed="' + pendingActive + '" aria-label="查看全部动态工单，共 ' + dynTotal + ' 单"><strong>' + (dynamicUnavailable ? '—' : dynTotal) + '<small>单</small></strong><span>待处理</span></button>' +
-        '<button type="button" class="hero-status' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中筛选动态工单，共 ' + dynRunning + ' 单"><strong>' + (dynamicUnavailable ? '—' : dynRunning) + '<small>单</small></strong><span>进行中</span></button>' +
-        '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (dynOverdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期筛选动态工单，共 ' + dynOverdue + ' 单"><strong>' + (dynamicUnavailable ? '—' : dynOverdue) + '<small>单</small></strong><span>已逾期</span></button>' +
+      body = dynamicProgress +
+        '<div class="hero-statuses" aria-label="即时任务状态筛选">' +
+        '<button type="button" class="hero-status' + (pendingActive ? ' active' : '') + '" data-hero-filter="all" aria-pressed="' + pendingActive + '" aria-label="查看全部即时任务，共 ' + dynTotal + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynTotal) + '<small>项</small></strong><span>待处理</span></button>' +
+        '<button type="button" class="hero-status' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中筛选即时任务，共 ' + dynRunning + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynRunning) + '<small>项</small></strong><span>进行中</span></button>' +
+        '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (dynOverdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期筛选即时任务，共 ' + dynOverdue + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynOverdue) + '<small>项</small></strong><span>已逾期</span></button>' +
+        '<button type="button" class="hero-status' + (doneActive ? ' active' : '') + '" data-hero-filter="done" aria-pressed="' + doneActive + '" aria-label="查看本人今日已完成即时任务，共 ' + dynDone + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynDone) + '<small>项</small></strong><span>已完成</span></button>' +
         '</div>';
-    } else {
+    } else if (state.workType === 'plan') {
       body = planProgress + planStatuses;
-      if (state.workType === 'all') {
-        body += '<button type="button" class="hero-dynamic-summary" data-hero-dynamic aria-label="' + (dynamicUnavailable ? '动态数据暂不可用，切换到动态运维' : '切换到动态运维，共 ' + dynTotal + ' 单未完成') + '">' +
-          (dynamicUnavailable ? '<span>动态数据暂不可用</span>' : '<span>动态运维 <b>' + dynTotal + '</b> 单未完成' + (dynRunning ? ' · 进行中 ' + dynRunning : '') + (dynOverdue ? ' · 逾期 ' + dynOverdue : '') + '</span>') +
-          '<span class="hero-dynamic-go">查看 ›</span></button>';
-      }
+    } else {
+      body = allProgress + allStatuses;
     }
     document.getElementById('todayHero').innerHTML = tabs + body;
   }
@@ -416,12 +452,17 @@
     var summary = materialData.summary;
     var scopeText = scopeLabel();
     el.hidden = false;
-    el.innerHTML = '<button type="button" class="today-material-entry" data-today-materials aria-haspopup="page" aria-label="物料清单' + scopeText + '，共 ' + summary.count + ' 项物料"><span class="today-material-icon">' + ICON.box + '</span><span class="today-material-label">物料清单</span><span class="today-material-count" aria-hidden="true">' + summary.count + '</span></button>';
+    el.innerHTML = '<button type="button" class="today-material-entry" data-today-materials aria-haspopup="page" aria-label="作业准备' + scopeText + '，共 ' + summary.count + ' 项物料"><span class="today-material-icon">' + ICON.box + '</span><span class="today-material-label">作业准备</span><span class="today-material-count" aria-hidden="true">' + summary.count + '</span></button>';
+  }
+  function vehicleStatusLabelByKey(key) {
+    var item = VEHICLE_STATUS_FILTERS.filter(function (f) { return f.key === key; })[0];
+    return item ? item.label : '';
   }
   function scopeLabel() {
     var labels = [];
-    if (state.stationId) labels.push(selectedStationLabel());
-    if (state.filter !== 'all') labels.push(FILTER_LABELS[state.filter]);
+    if (state.distance) labels.push(DISTANCE_LABELS[state.distance]);
+    if (state.vehicleStatus) labels.push(vehicleStatusLabelByKey(state.vehicleStatus));
+    if (state.filter !== 'all') labels.push(STATUS_LABELS[state.filter]);
     return labels.length ? '，当前筛选' + labels.join(' · ') : '';
   }
   function syncQuick(hasVehicles) {
@@ -431,76 +472,81 @@
     bar.hidden = !hasVehicles;
     bar.classList.toggle('single', !hasMaterials);
   }
+  function filterTagHtml(attr, label, count, extraClass) {
+    return '<button type="button" class="today-filter-tag' + (extraClass ? ' ' + extraClass : '') + '" ' + attr + ' aria-pressed="true" aria-label="清除' + esc(label) + '筛选"><span>' + esc(label) + (count != null ? ' · ' + count + '辆' : '') + '</span><span class="today-filter-x" aria-hidden="true">×</span></button>';
+  }
   function renderFilters(data) {
-    var activeTask = ['running', 'overdue', 'done'].indexOf(state.filter) > -1 ? FILTER_LABELS[state.filter] : '';
+    var activeTask = ['running', 'overdue', 'done'].indexOf(state.filter) > -1 ? STATUS_LABELS[state.filter] : '';
     var html = '';
-    var stations = projectStations();
-    if (stations.length) {
-      html += '<button type="button" class="today-station-trigger' + (state.stationId ? ' active' : '') + '" data-station-open aria-haspopup="dialog" aria-expanded="false" aria-label="选择运维站，当前' + esc(selectedStationLabel()) + '"><span class="today-station-label">' + esc(state.stationId ? selectedStationLabel() : '运维站') + '</span><span class="today-station-chevron">' + ICON.chevron + '</span></button><span class="today-filter-divider" aria-hidden="true"></span>';
-    } else if (stationLoad !== 'ready') {
-      html += '<button type="button" class="today-station-trigger" data-station-retry' + (stationLoad === 'loading' ? ' disabled' : '') + '><span class="today-station-label">' + (stationLoad === 'loading' ? '运维站加载中' : '运维站重试') + '</span></button><span class="today-filter-divider" aria-hidden="true"></span>';
-    }
-    html += '<div class="today-distance-filters" aria-label="距离筛选，再次点击已选项取消">';
+    var chips = [];
     if (activeTask) {
-      var isDynamic = state.workType === 'dynamic';
-      var stationTasks = data.vehicles.filter(stationMatches).reduce(function (list, v) { return list.concat(isDynamic ? v.dynamicOrders : v.tasks); }, []);
-      var taskCount = isDynamic
-        ? stationTasks.filter(function (o) { return dynamicKind(o) === state.filter; }).length
-        : stationTasks.filter(function (t) { return taskKind(t) === state.filter; }).length;
-      var unit = isDynamic ? '单' : '项';
-      html += '<button type="button" class="today-filter today-filter-task" data-clear-task-filter aria-pressed="true" aria-label="清除' + activeTask + '筛选，当前 ' + taskCount + ' ' + unit + '，涉及 ' + data.counts[state.filter] + ' 辆车"><span>' + activeTask + ' ' + taskCount + unit + ' · ' + data.counts[state.filter] + '辆</span><span class="today-filter-x" aria-hidden="true">×</span></button>';
+      // 全部工作下筛选标签的任务数同时统计周期运维与即时运维；其余 Tab 按各自数据统计。
+      var planTasks = state.workType === 'dynamic' ? [] : data.vehicles.reduce(function (list, v) { return list.concat(v.tasks); }, []);
+      var dynamicOrders = state.workType === 'plan' ? [] : data.vehicles.reduce(function (list, v) { return list.concat(v.dynamicOrders); }, []);
+      var taskCount = planTasks.filter(function (t) { return taskKind(t) === state.filter; }).length +
+        dynamicOrders.filter(function (o) { return dynamicKind(o) === state.filter; }).length;
+      chips.push('<button type="button" class="today-filter-tag task" data-clear-task-filter aria-pressed="true" aria-label="清除' + activeTask + '筛选，当前 ' + taskCount + ' 项，涉及 ' + data.counts[state.filter] + ' 辆车"><span>' + activeTask + ' ' + taskCount + '项 · ' + data.counts[state.filter] + '辆</span><span class="today-filter-x" aria-hidden="true">×</span></button>');
     }
-    html += FILTERS.map(function (f) {
-      var active = state.filter === f.key;
-      return '<button type="button" class="today-filter' + (active ? ' active' : '') + '" data-filter="' + f.key + '" aria-pressed="' + active + '"><span>' + f.label + '</span><span class="today-filter-count">' + data.counts[f.key] + ' 辆</span></button>';
-    }).join('');
-    var row = document.querySelector('.today-distance-filters');
-    var scrollLeft = row ? row.scrollLeft : 0;
-    document.getElementById('todayFilters').innerHTML = html + '</div>';
-    document.querySelector('.today-distance-filters').scrollLeft = scrollLeft;
+    if (state.distance) chips.push(filterTagHtml('data-clear-distance', DISTANCE_LABELS[state.distance], data.counts[state.distance]));
+    if (state.vehicleStatus) chips.push(filterTagHtml('data-clear-vehicle-status', vehicleStatusLabelByKey(state.vehicleStatus), data.counts.vehicleStatus[state.vehicleStatus]));
+    html += '<button type="button" class="today-filter-trigger' + (chips.length ? ' active' : '') + '" data-filter-open aria-haspopup="dialog" aria-expanded="false" aria-controls="filterSheet" aria-label="打开筛选，已选 ' + chips.length + ' 个条件"><span class="today-filter-trigger-icon">' + ICON.filter + '</span><span>筛选</span>' + (chips.length ? '<b class="today-filter-badge">' + chips.length + '</b>' : '') + '</button>';
+    if (chips.length) html += '<div class="today-filter-tags" aria-label="已选筛选条件，可点击取消">' + chips.join('') + '</div>';
+    document.getElementById('todayFilters').innerHTML = html;
   }
-  function renderStationSheet() {
-    var sheet = document.getElementById('stationSheet');
-    if (!sheet) return;
-    var stations = projectStations();
-    sheet.querySelector('[data-station-options]').innerHTML = ['<button type="button" class="station-option' + (!state.stationId ? ' active' : '') + '" data-station-id="" aria-pressed="' + (!state.stationId) + '"><span>全部运维站</span>' + (!state.stationId ? '<span class="station-check">✓</span>' : '') + '</button>'].concat(stations.map(function (station) {
-      var active = state.stationId === station.id;
-      return '<button type="button" class="station-option' + (active ? ' active' : '') + '" data-station-id="' + esc(station.id) + '" aria-pressed="' + active + '"><span>' + esc(station.name) + '</span>' + (active ? '<span class="station-check">✓</span>' : '') + '</button>';
-    })).join('');
+  function filterGroupHtml(title, key, options, current) {
+    return '<div class="filter-group"><span>' + esc(title) + '</span><div class="filter-options">' + options.map(function (option) {
+      var active = String(option.value) === String(current);
+      return '<button type="button" class="filter-option' + (active ? ' active' : '') + '" data-filter-key="' + esc(key) + '" data-filter-value="' + esc(option.value) + '" aria-pressed="' + active + '">' + esc(option.label) + (option.count != null ? '<span class="filter-option-count">' + option.count + '</span>' : '') + '</button>';
+    }).join('') + '</div></div>';
   }
-  function closeStationSheet() {
-    var sheet = document.getElementById('stationSheet');
+  function renderFilterSheet(data) {
+    var body = document.getElementById('filterSheetBody');
+    if (!body) return;
+    var counts = data && data.counts ? data.counts : { distance: {}, vehicleStatus: {} };
+    var distanceOptions = [{ value: '', label: '不限距离' }].concat(FILTERS.map(function (f) {
+      return { value: f.key, label: f.label, count: counts[f.key] };
+    }));
+    var statusOptions = [{ value: '', label: '全部状态' }].concat(VEHICLE_STATUS_FILTERS.map(function (f) {
+      return { value: f.key, label: f.label, count: counts.vehicleStatus ? counts.vehicleStatus[f.key] : 0 };
+    }));
+    body.innerHTML = filterGroupHtml('距离', 'distance', distanceOptions, filterDraft.distance) +
+      filterGroupHtml('车辆状态', 'vehicleStatus', statusOptions, filterDraft.vehicleStatus);
+  }
+  function closeFilterSheet() {
+    var sheet = document.getElementById('filterSheet');
     if (!sheet) return;
     sheet.hidden = true;
-    var trigger = document.querySelector('[data-station-open]');
+    var trigger = document.querySelector('[data-filter-open]');
     if (trigger) { trigger.setAttribute('aria-expanded', 'false'); trigger.focus({ preventScroll: true }); }
-    document.body.classList.remove('station-sheet-open');
+    document.body.classList.remove('filter-sheet-open');
   }
-  function openStationSheet() {
-    var sheet = document.getElementById('stationSheet');
-    if (!sheet || !projectStations().length) return;
-    renderStationSheet();
+  function openFilterSheet() {
+    var sheet = document.getElementById('filterSheet');
+    if (!sheet) return;
+    filterDraft.distance = state.distance;
+    filterDraft.vehicleStatus = state.vehicleStatus;
+    renderFilterSheet(lastData);
     sheet.hidden = false;
-    document.body.classList.add('station-sheet-open');
-    var trigger = document.querySelector('[data-station-open]');
+    document.body.classList.add('filter-sheet-open');
+    var trigger = document.querySelector('[data-filter-open]');
     if (trigger) trigger.setAttribute('aria-expanded', 'true');
-    sheet.querySelector('.station-option.active').focus();
+    (sheet.querySelector('.filter-option.active') || sheet.querySelector('.filter-sheet-close')).focus();
   }
   function renderContent(data) {
     var list = data.vehicles.filter(function (v) { return matchesFilter(v, state.filter); });
     document.getElementById('todayResultCount').textContent = '筛选结果：' + list.length + '辆';
     var content = document.getElementById('todayContent');
     if (!data.tasks.length && !data.dynamicOrders.length) {
-      content.innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>今日暂无维护工作</strong><p>当前项目没有待处理的日常维护任务或动态运维工单</p><div class="today-empty-actions"><button type="button" class="task-action" data-scan-vehicle>扫码找任务</button></div></div>';
+      content.innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>今日暂无维护工作</strong><p>当前项目没有待处理的周期运维任务或即时运维任务</p><div class="today-empty-actions"><button type="button" class="task-action" data-scan-vehicle>扫码找任务</button></div></div>';
       return;
     }
     if (!list.length) {
-      var taskLabel = ['running', 'overdue', 'done'].indexOf(state.filter) > -1 ? FILTER_LABELS[state.filter] : '';
+      var taskLabel = ['running', 'overdue', 'done'].indexOf(state.filter) > -1 ? STATUS_LABELS[state.filter] : '';
       var dynamicEmpty = state.workType === 'dynamic';
-      var title = state.filter === 'done' ? '今日暂无已完成任务' : state.filter === 'all' ? (dynamicEmpty ? '当前没有未完成的动态工单' : '今日待处理任务已完成') : taskLabel ? '没有' + taskLabel + '的车辆' : '没有符合筛选的车辆';
-      var desc = state.filter === 'all' ? (dynamicEmpty ? '可切换全部工作查看日常维护任务' : '可查看下方今日已完成记录') : taskLabel ? '可清除筛选查看全部待处理车辆' : '切换其他距离筛选查看今日任务';
-      var hasFilter = !!state.stationId || state.filter !== 'all';
-      if (state.stationId) { title = '当前筛选条件下暂无车辆'; desc = '可调整运维站或距离条件查看其他车辆'; }
+      var title = state.filter === 'done' ? '今日暂无已完成任务' : state.filter === 'all' ? (dynamicEmpty ? '当前没有未完成的即时任务' : '今日待处理任务已完成') : taskLabel ? '没有' + taskLabel + '的车辆' : '没有符合筛选的车辆';
+      var desc = state.filter === 'all' ? (dynamicEmpty ? '可切换全部工作查看周期运维任务' : '可查看下方今日已完成记录') : (dynamicEmpty && state.filter === 'done') ? '可清除筛选查看未完成即时任务' : taskLabel ? '可清除筛选查看全部待处理车辆' : '切换其他条件查看今日任务';
+      var hasFilter = !!state.distance || !!state.vehicleStatus || state.filter !== 'all';
+      if (state.distance || state.vehicleStatus) { title = '当前筛选条件下暂无车辆'; desc = '可调整距离或车辆状态条件查看其他车辆'; }
       content.innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>' + title + '</strong><p>' + desc + '</p>' + (hasFilter ? '<div class="today-empty-actions"><button type="button" class="task-action view" data-clear-filters>清除筛选</button></div>' : '') + '</div>';
       return;
     }
@@ -508,7 +554,7 @@
   }
   function renderDone(data) {
     var section = document.getElementById('todayDone');
-    var doneTasks = data.doneTasks.filter(function (t) { return data.vehicles.some(function (v) { return stationMatches(v) && v.tasks.some(function (item) { return item.id === t.id; }); }); });
+    var doneTasks = data.doneTasks.filter(function (t) { return data.vehicles.some(function (v) { return v.tasks.some(function (item) { return item.id === t.id; }); }); });
     if (state.workType === 'dynamic' || state.filter !== 'all' || !doneTasks.length) { section.hidden = true; return; }
     section.hidden = false;
     section.classList.toggle('open', state.doneOpen);
@@ -518,33 +564,130 @@
         return '<a class="done-task" href="' + esc(api.detailUrl(t.id)) + '&from=today"><div class="done-main"><strong>' + esc((vehicleLabelText ? vehicleLabelText + ' · ' : '') + t.plan) + '</strong><span>完成时间 ' + esc(t.completedAt || '—') + '</span></div><span class="tag ' + esc(t.status) + '">' + esc(t.statusText) + '</span></a>';
       }).join('') + '</div>' : '');
   }
+  // 全局车辆地图数据：与当前列表筛选同源，仅补充地图所需的坐标、状态与任务摘要。
+  function mapItems(data) {
+    if (!data) return [];
+    return scopedVehicles(data).map(function (v) {
+      var status = v.info && v.info.status;
+      var record = v.network && loc && typeof loc.getVehicle === 'function' ? loc.getVehicle(v.network) : null;
+      var doneScope = state.filter === 'done';
+      // 已完成筛选下展示该车今日已完成任务，其余筛选展示待办工作；按工作类型与车辆卡片保持同一口径。
+      var planWorks = state.workType === 'dynamic' ? [] : v.tasks.filter(function (t) { return doneScope ? taskKind(t) === 'done' : taskKind(t) !== 'done'; }).map(function (t) {
+        var kind = taskKind(t);
+        return { kind: kind, type: 'plan', title: t.plan || '维护任务', statusText: t.statusText || '', late: kind === 'overdue' };
+      });
+      var dynamicWorks = state.workType === 'plan' ? [] : v.dynamicOrders.filter(function (o) { return doneScope ? dynamicKind(o) === 'done' : dynamicKind(o) !== 'done'; }).map(function (o) {
+        var kind = dynamicKind(o);
+        return { kind: kind, type: 'dynamic', title: api.dynamicActionName(o), statusText: dynamicLabel(o), late: kind === 'overdue' };
+      });
+      var works = planWorks.concat(dynamicWorks).sort(function (a, b) { return (KIND_ORDER[a.kind] || 0) - (KIND_ORDER[b.kind] || 0); });
+      var statusLabel = status ? vehicleStatusLabel(status) : '';
+      // 「今日任务」角标与车辆实时位置弹窗同口径：今日周期运维任务 + 该车今日有效即时任务。
+      var taskCount = v.tasks.length + v.dynamicOrders.length;
+      try {
+        if (api.dynamicForVehicle && v.network) {
+          taskCount = v.tasks.length + api.dynamicForVehicle(v.network, v.plate || '').filter(function (o) {
+            if (!o || ['invalid', 'cancelled'].indexOf(o.status) > -1) return false;
+            return ['completed', 'late-completed'].indexOf(o.status) === -1 || String(o.completedAt || '').slice(0, 10) === data.today;
+          }).length;
+        }
+      } catch (e) {}
+      return {
+        key: v.key,
+        network: v.network || '',
+        plate: v.plate || '',
+        label: vehicleName(v) || '车辆',
+        projectId: project.id,
+        lat: record ? record.lat : null,
+        lng: record ? record.lng : null,
+        located: !!(status && status.displayLocated && record),
+        statusLabel: statusLabel,
+        statusClass: MAP_STATUS_CLASS[statusLabel] || 'unknown',
+        offline: !!(status && status.onlineStatus === 'offline'),
+        distance: status && status.distance != null ? status.distance : null,
+        lastLocatedAt: status && status.lastLocatedAt ? status.lastLocatedAt : '',
+        pending: doneScope ? 0 : works.length,
+        overdue: doneScope ? 0 : works.filter(function (work) { return work.kind === 'overdue'; }).length,
+        taskCount: taskCount
+      };
+    });
+  }
+  function openMapTask(item) {
+    saveReturnState();
+    var back = new URL(location.href);
+    back.searchParams.set('restore', '1');
+    var url = 'maintenance-vehicle-tasks.html?from=today&network=' + encodeURIComponent(item.network || '') +
+      '&role=' + encodeURIComponent(role) + (item.plate ? '&plate=' + encodeURIComponent(item.plate) : '') +
+      '&returnUrl=' + encodeURIComponent(back.href);
+    if (state.workType === 'dynamic') url += '&workType=dynamic';
+    location.href = url;
+  }
+  function mapOpts() {
+    return {
+      role: role,
+      getFilters: function () { return { workType: state.workType, status: state.filter, distance: state.distance, vehicleStatus: state.vehicleStatus }; },
+      // 地图与列表共用同一筛选状态，筛选后列表和地图同步重算。
+      applyFilter: function (patch) {
+        if (!patch) return;
+        if (patch.workType !== undefined) { state.workType = patch.workType; state.filter = 'all'; state.distance = ''; state.vehicleStatus = ''; }
+        if (patch.status !== undefined) state.filter = patch.status;
+        if (patch.distance !== undefined) state.distance = patch.distance;
+        if (patch.vehicleStatus !== undefined) state.vehicleStatus = patch.vehicleStatus;
+        render();
+      },
+      onOpenTasks: openMapTask,
+      onClose: function () {
+        state.mapOpen = false;
+        var entry = document.getElementById('todayMapEntry');
+        if (entry) entry.setAttribute('aria-pressed', 'false');
+        if (mapReturnScroll != null) {
+          var y = mapReturnScroll;
+          requestAnimationFrame(function () { window.scrollTo(0, y); });
+        }
+        mapReturnScroll = null;
+        render();
+      }
+    };
+  }
+  function openMap(selectedKey) {
+    if (!window.MaintenanceTodayMap) { toast('地图组件加载失败'); return; }
+    if (!lastData) return;
+    state.mapOpen = true;
+    mapReturnScroll = window.scrollY;
+    var entry = document.getElementById('todayMapEntry');
+    if (entry) entry.setAttribute('aria-pressed', 'true');
+    window.MaintenanceTodayMap.open(mapItems(lastData), Object.assign(mapOpts(), { selected: selectedKey || '' }));
+  }
   function render() {
     if (!api || !api.all) return;
     var data;
     try { data = build(); } catch (e) { toast(e.message); return; }
-    if (data.dynamicError && !dynamicErrorNotified) { dynamicErrorNotified = true; toast('动态工单加载失败，请刷新重试'); }
+    if (data.dynamicError && !dynamicErrorNotified) { dynamicErrorNotified = true; toast('即时任务加载失败，请刷新重试'); }
     else if (!data.dynamicError) dynamicErrorNotified = false;
+    lastData = data;
     renderHero(data);
     renderMaterials(data);
     syncQuick(data.vehicles.length > 0);
     renderFilters(data);
-    renderStationSheet();
+    if (!document.getElementById('filterSheet') || document.getElementById('filterSheet').hidden === false) renderFilterSheet(data);
     renderContent(data);
     renderDone(data);
+    var mapEntry = document.getElementById('todayMapEntry');
+    if (mapEntry) mapEntry.hidden = !(data.vehicles.length > 0 && window.MaintenanceTodayMap);
+    if (state.mapOpen && window.MaintenanceTodayMap) window.MaintenanceTodayMap.sync(mapItems(data), mapOpts());
     if (new URLSearchParams(location.search).get('restore') !== '1') history.replaceState(null, '', backUrlWithFilter());
     requestAnimationFrame(centerActiveFilter);
   }
   function centerActiveFilter() {
-    var filters = document.querySelector('.today-distance-filters');
-    if (!filters) return;
-    var active = filters.querySelector('.today-filter.active');
-    if (!active) return;
-    var rowRect = filters.getBoundingClientRect();
-    var activeRect = active.getBoundingClientRect();
-    filters.scrollLeft += activeRect.left - rowRect.left - (filters.clientWidth - activeRect.width) / 2;
+    // 已选条件标签横向滚动，新增标签后保持当前位置，避免跳回起点。
+    var tags = document.querySelector('.today-filter-tags');
+    if (tags && tags.scrollLeft > tags.scrollWidth) tags.scrollLeft = 0;
   }
   function saveReturnState() {
-    try { sessionStorage.setItem('kuwash-today-return-' + project.id + '-' + role, JSON.stringify({ filter: state.filter, stationId: state.stationId, workType: state.workType, expanded: state.expanded, doneOpen: state.doneOpen, scrollY: window.scrollY })); } catch (e) {}
+    try {
+      var mapSelected = window.MaintenanceTodayMap && typeof window.MaintenanceTodayMap.selected === 'function' ? window.MaintenanceTodayMap.selected() : '';
+      sessionStorage.setItem('kuwash-today-return-' + project.id + '-' + role, JSON.stringify({ filter: state.filter, distance: state.distance, vehicleStatus: state.vehicleStatus, workType: state.workType, expanded: state.expanded, doneOpen: state.doneOpen, scrollY: window.scrollY, view: state.mapOpen ? 'map' : 'list', mapSelected: mapSelected }));
+    } catch (e) {}
   }
   function restoreReturnState() {
     if (new URLSearchParams(location.search).get('restore') !== '1' && !/\/maintenance-(task-detail|dynamic-order-detail|materials)\.html(?:\?|$)/.test(document.referrer)) return;
@@ -554,14 +697,16 @@
       sessionStorage.removeItem(key);
       if (!saved) return;
       state.workType = saved.workType || state.workType;
-      state.filter = FILTER_LABELS[saved.filter] ? saved.filter : 'all';
-      state.stationId = saved.stationId || '';
-      if (stationLoad === 'ready' && state.stationId && !projectStations().some(function (s) { return s.id === state.stationId; })) state.stationId = '';
+      state.filter = STATUS_LABELS[saved.filter] ? saved.filter : 'all';
+      state.distance = DISTANCE_LABELS[saved.distance] ? saved.distance : (DISTANCE_LABELS[saved.filter] ? saved.filter : '');
+      state.vehicleStatus = VEHICLE_STATUS_KEYS[saved.vehicleStatus] ? saved.vehicleStatus : '';
       state.expanded = saved.expanded || {};
       state.doneOpen = !!saved.doneOpen;
       history.replaceState(null, '', backUrlWithFilter());
       render();
-      requestAnimationFrame(function () { window.scrollTo(0, saved.scrollY || 0); });
+      // 从车辆今日任务页返回时恢复地图模式、选中车辆和筛选。
+      if (saved.view === 'map') openMap(saved.mapSelected || '');
+      else requestAnimationFrame(function () { window.scrollTo(0, saved.scrollY || 0); });
     } catch (e) {}
   }
   function toast(msg) {
@@ -573,8 +718,10 @@
   }
   function bind() {
     document.addEventListener('click', function (e) {
-      if (e.target.closest('a.today-task, a.done-task')) saveReturnState();
+      if (e.target.closest('a.today-task, a.done-task, #locationTasks')) saveReturnState();
     }, true);
+    var mapEntry = document.getElementById('todayMapEntry');
+    if (mapEntry) mapEntry.addEventListener('click', function () { openMap(''); });
     document.getElementById('todayScan').addEventListener('click', function () {
       saveReturnState();
       var url = new URL(api.scanUrl('vehicle'), location.href);
@@ -585,49 +732,57 @@
       if (!e.target.closest('[data-today-materials]')) return;
       saveReturnState();
       var url = 'maintenance-materials.html?scope=today&role=' + encodeURIComponent(role) + '&return=' + encodeURIComponent(backUrlWithFilter());
-      if (state.filter !== 'all' || state.stationId) {
+      if (state.filter !== 'all' || state.distance || state.vehicleStatus) {
         url += '&vehicles=' + encodeURIComponent(state.materialKeys.join(',')) + '&scopeLabel=' + encodeURIComponent(scopeLabel().replace(/^，当前筛选/, ''));
       }
       location.href = url;
     });
     document.getElementById('todayHero').addEventListener('click', function (e) {
       var tab = e.target.closest('[data-work-type]');
-      if (tab) { state.workType = tab.dataset.workType; state.filter = 'all'; render(); return; }
-      if (e.target.closest('[data-hero-dynamic]')) { state.workType = 'dynamic'; state.filter = 'all'; render(); return; }
+      if (tab) { state.workType = tab.dataset.workType; state.filter = 'all'; state.distance = ''; state.vehicleStatus = ''; render(); return; }
       var button = e.target.closest('[data-hero-filter]');
       if (!button) return;
       var key = button.dataset.heroFilter;
-      if (state.workType !== 'dynamic') state.workType = 'plan';
+      // 状态筛选停留在当前工作类型；全部工作下同时筛选周期运维与即时运维。
       state.filter = state.filter === key ? 'all' : key;
       render();
     });
     document.getElementById('todayFilters').addEventListener('click', function (e) {
-      if (e.target.closest('[data-station-retry]')) { loadStations().then(render); render(); return; }
-      if (e.target.closest('[data-station-open]')) { openStationSheet(); return; }
+      if (e.target.closest('[data-filter-open]')) { openFilterSheet(); return; }
       if (e.target.closest('[data-clear-task-filter]')) { state.filter = 'all'; render(); return; }
-      var button = e.target.closest('[data-filter]');
-      if (!button) return;
-      state.filter = state.filter === button.dataset.filter ? 'all' : button.dataset.filter;
-      render();
+      if (e.target.closest('[data-clear-distance]')) { state.distance = ''; render(); return; }
+      if (e.target.closest('[data-clear-vehicle-status]')) { state.vehicleStatus = ''; render(); return; }
     });
     document.addEventListener('keydown', function (e) {
-      var sheet = document.getElementById('stationSheet');
-      if (sheet.hidden) return;
-      if (e.key === 'Escape') { closeStationSheet(); return; }
+      var sheet = document.getElementById('filterSheet');
+      if (!sheet || sheet.hidden) return;
+      if (e.key === 'Escape') { closeFilterSheet(); return; }
       if (e.key !== 'Tab') return;
-      var buttons = sheet.querySelectorAll('.station-sheet button');
+      var buttons = sheet.querySelectorAll('.filter-sheet button');
       var first = buttons[0], last = buttons[buttons.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
-    var stationSheet = document.getElementById('stationSheet');
-    if (stationSheet) stationSheet.addEventListener('click', function (e) {
-      if (e.target.closest('[data-station-close]')) { closeStationSheet(); return; }
-      var option = e.target.closest('[data-station-id]');
+    var filterSheet = document.getElementById('filterSheet');
+    if (filterSheet) filterSheet.addEventListener('click', function (e) {
+      if (e.target.closest('[data-filter-close]')) { closeFilterSheet(); return; }
+      if (e.target.closest('[data-filter-reset]')) { filterDraft.distance = ''; filterDraft.vehicleStatus = ''; renderFilterSheet(lastData); return; }
+      if (e.target.closest('[data-filter-done]')) {
+        state.distance = filterDraft.distance;
+        state.vehicleStatus = filterDraft.vehicleStatus;
+        closeFilterSheet();
+        render();
+        return;
+      }
+      var option = e.target.closest('[data-filter-key]');
       if (!option) return;
-      state.stationId = option.dataset.stationId || '';
-      closeStationSheet();
-      render();
+      var key = option.dataset.filterKey;
+      var value = option.dataset.filterValue || '';
+      if (key === 'distance') filterDraft.distance = value;
+      else if (key === 'vehicleStatus') filterDraft.vehicleStatus = value;
+      renderFilterSheet(lastData);
+      var next = filterSheet.querySelector('[data-filter-key="' + key + '"][data-filter-value="' + value + '"]');
+      if (next) next.focus({ preventScroll: true });
     });
     document.getElementById('todayDone').addEventListener('click', function (e) {
       if (!e.target.closest('[data-toggle-done]')) return;
@@ -635,9 +790,9 @@
       render();
     });
     document.getElementById('todayContent').addEventListener('click', function (e) {
-      if (e.target.closest('[data-clear-filters]')) { state.filter = 'all'; state.stationId = ''; render(); return; }
-      var navButton = e.target.closest('[data-vehicle-nav]');
-      if (navButton) { e.preventDefault(); e.stopPropagation(); openVehicleNavigation(navButton); return; }
+      if (e.target.closest('[data-clear-filters]')) { state.filter = 'all'; state.distance = ''; state.vehicleStatus = ''; render(); return; }
+      var locateTrigger = e.target.closest('[data-vehicle-locate]');
+      if (locateTrigger) { e.preventDefault(); e.stopPropagation(); if (window.MaintenanceVehicleLocation) window.MaintenanceVehicleLocation.open(locateTrigger.dataset.vehicleLocate, locateTrigger.dataset.locateLabel); return; }
       var dynamicLink=e.target.closest('[data-dynamic-order]');
       if(dynamicLink){saveReturnState();var dynamicUrl=new URL(dynamicLink.href);dynamicUrl.searchParams.set('returnUrl',backUrlWithFilter());dynamicLink.href=dynamicUrl.href;return;}
       if (e.target.closest('[data-scan-vehicle]')) { location.href = api.scanUrl('vehicle'); return; }
@@ -657,13 +812,15 @@
     document.getElementById('todayHero').innerHTML = '';
     var bar = document.getElementById('todayActions');
     if (bar) bar.hidden = true;
+    var mapEntry = document.getElementById('todayMapEntry');
+    if (mapEntry) mapEntry.hidden = true;
     document.getElementById('todayFilters').innerHTML = '';
-    document.getElementById('todayContent').innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>当前角色没有今日维护权限</strong><p>请选择项目经理或应急运维员后查看今日任务</p><a class="task-action view" href="city-steward-home.html?choose=1">选择工作角色</a></div>';
+    document.getElementById('todayContent').innerHTML = '<div class="today-empty">' + ICON.empty + '<strong>当前角色没有今日运维权限</strong><p>请选择项目经理或应急运维员后查看今日任务</p><a class="task-action view" href="city-steward-home.html?choose=1">选择工作角色</a></div>';
     document.getElementById('todayResultCount').hidden = true;
   }
-  document.addEventListener('DOMContentLoaded', async function () {
+  document.addEventListener('DOMContentLoaded', function () {
     TopCapsule.mount(document.getElementById('capsule'), {
-      title: '今日维护',
+      title: '今日运维',
       back: function () { location.href = 'maintenance-workspace.html?tab=service&role=' + encodeURIComponent(role); },
       onExit: function () { location.href = 'maintenance-workspace.html?tab=service&role=' + encodeURIComponent(role); }
     });
@@ -671,8 +828,8 @@
     initFilterFromUrl();
     bind();
     render();
-    await loadStations();
-    render();
     restoreReturnState();
   });
+  window.MaintenanceToday = window.MaintenanceToday || {};
+  window.MaintenanceToday.saveReturnState = saveReturnState;
 })();

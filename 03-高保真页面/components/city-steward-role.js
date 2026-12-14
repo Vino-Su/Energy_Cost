@@ -36,7 +36,7 @@
         {
             id: 'project-manager',
             name: '项目经理',
-            description: '车辆日常维护任务与执行记录',
+            description: '车辆周期运维任务与执行记录',
             workspace: 'vehicle-management.html',
             hasMap: false,
             icon: '<rect x="3" y="6" width="18" height="15" rx="2"/><path d="M8 6V3h8v3M3 12h18M10 12v3h4v-3"/>'

@@ -23,6 +23,8 @@
   };
   function esc(v) { return api ? api.esc(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function locSuffix() { var value = params.get('loc'); return value ? '&loc=' + encodeURIComponent(value) : ''; }
+  // 调用方指定车辆今日任务页默认工作类型（如即时任务列表扫码默认即时运维）；缺省时沿用原行为。
+  function typeSuffix() { var value = params.get('type'); return ['plan', 'dynamic'].indexOf(value) > -1 ? '&type=' + encodeURIComponent(value) : ''; }
   function safeReturnUrl() {
     if (!returnUrl) return '';
     try { var target = new URL(returnUrl, location.href); return target.origin === location.origin ? target.href : ''; } catch (error) { return ''; }
@@ -33,7 +35,7 @@
     function matches(t) { return t.network === network || (!t.network && t.plate === plate); }
     var plans = api.all().filter(function (t) { return api.inToday(t) && matches(t); });
     var orders = api.dynamicAll().filter(function (t) { return ['pending', 'running', 'overdue'].includes(t.status) && matches(t); });
-    return '日常维护 ' + plans.length + ' 项 · 动态运维 ' + orders.length + ' 单';
+    return '周期运维 ' + plans.length + ' 项 · 即时运维 ' + orders.length + ' 项';
   }
   function taskNetwork() {
     if (!task) return '';
@@ -125,7 +127,7 @@
       return;
     }
     session.saveVehicleScan({ network: network, plate: vehicle.plate, actorId: api.actor.id, source: 'vehicle', returnUrl: returnUrl });
-    location.replace('maintenance-vehicle-tasks.html?network=' + encodeURIComponent(network) + '&plate=' + encodeURIComponent(vehicle.plate) + '&role=' + encodeURIComponent(api.role) + locSuffix());
+    location.replace('maintenance-vehicle-tasks.html?network=' + encodeURIComponent(network) + '&plate=' + encodeURIComponent(vehicle.plate) + '&role=' + encodeURIComponent(api.role) + locSuffix() + typeSuffix());
   }
   function scanKind(kind) {
     if (kind === 'invalid') { scanning('二维码', function () { errorPanel('无法识别车辆二维码', '请对准车辆二维码，保持画面稳定后重试。'); }); return; }

@@ -2,7 +2,7 @@
 (function () {
     'use strict';
     var mounts = [];
-    var SECTION_ORDER = ['任务管理', '品质管理', '车务管理', '维保管理', '数据统计', '常用服务'];
+    var SECTION_ORDER = ['任务管理', '品质管理', '车务管理', '运维管理', '数据统计', '常用服务'];
 
     function resolveRoleIds(roleOrRoles) {
         if (Array.isArray(roleOrRoles)) return roleOrRoles.filter(Boolean);

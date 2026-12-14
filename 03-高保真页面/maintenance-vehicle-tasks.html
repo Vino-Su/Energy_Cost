@@ -12,9 +12,9 @@
   <main class="vehicle-tasks-page">
     <section id="vehicleHero" aria-label="扫描车辆信息"></section>
     <div id="vehicleVerified" class="vehicle-verified" hidden></div>
-    <nav class="vehicle-tabs" id="vehicleTabs" role="tablist" aria-label="任务状态"></nav>
-    <section id="vehicleTodo" role="tabpanel" aria-label="待办"></section>
-    <section id="vehicleDone" class="vehicle-done" role="tabpanel" aria-label="已完成" hidden></section>
+    <nav class="vehicle-tabs" id="vehicleTabs" role="tablist" aria-label="工作类型"></nav>
+    <div class="vehicle-scopebar" id="vehicleScopeBar"></div>
+    <section id="vehicleList" class="vehicle-list" role="tabpanel" aria-label="车辆任务列表" aria-live="polite"></section>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance-location-data.js"></script><script src="components/maintenance-scan-session.js"></script><script src="components/maintenance.js"></script><script src="components/maintenance-vehicle-tasks.js"></script>

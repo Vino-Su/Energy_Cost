@@ -2021,7 +2021,8 @@
         }
         .ops-station-services {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            /* 6 列栅格：无条件的服务每项占 2 列（一行 3 项），有条件的服务整行占满 */
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             column-gap: 12px;
             list-style: none;
         }
@@ -2036,6 +2037,7 @@
             line-height: 20px;
             overflow-wrap: anywhere;
         }
+        .ops-station-service:not(.has-condition) { grid-column: span 2; }
         .ops-station-service.has-condition {
             grid-column: 1 / -1;
             grid-template-columns: 16px 72px minmax(0, 1fr);
@@ -3610,6 +3612,9 @@
             park: '停车'
         };
 
+        // 车型适配只针对这些服务；充电、清水补给、清洗为通用能力，不计入车型适配
+        var OPS_MODEL_SERVICE_TYPES = ['transfer', 'home', 'fuel', 'repair', 'park'];
+
         // 单类设施通用字段顺序
         var POI_FIELDS = {
             water: [
@@ -3693,7 +3698,7 @@
                     water: '商业计费 · DN80 接口',
                     wash: '380 V 接口 · 市政管网排水',
                     transfer: '移动式垃圾箱',
-                    home: '', fuel: '', repair: '', park: ''
+                    home: '6 个', fuel: '', repair: '', park: ''
                 },
                 modelServices: [
                     { name: '独角兽 / V3.0', services: ['charge', 'water', 'wash', 'transfer', 'home', 'fuel', 'repair', 'park'] },
@@ -4165,14 +4170,14 @@
                     poiIconSvg(type) + '<span>' + OPS_STATION_SERVICES[type] + '</span>' +
                     (condition ? '<span class="ops-station-service-condition">' + escapeHtml(condition) + '</span>' : '') + '</li>';
             }).join('');
+            // 参与车型适配的服务 = 站点已开启服务 ∩ 适配口径服务
+            var adaptTypes = OPS_MODEL_SERVICE_TYPES.filter(function (type) { return types.indexOf(type) !== -1; });
             var modelItems = (poi.modelServices || []).map(function (model) {
                 var modelServiceTypes = model.services || [];
-                var supported = types.filter(function (type) { return modelServiceTypes.indexOf(type) !== -1; });
+                var supported = adaptTypes.filter(function (type) { return modelServiceTypes.indexOf(type) !== -1; });
                 if (!supported.length) return '';
-                var unsupported = types.filter(function (type) { return supported.indexOf(type) === -1; });
-                var summary = unsupported.length === 0 ? '支持全部站点服务' :
-                    unsupported.length === 1 && supported.length > 2 ? '除' + OPS_STATION_SERVICES[unsupported[0]] + '外，其余服务均支持' :
-                    '支持' + supported.map(function (type) { return OPS_STATION_SERVICES[type]; }).join('、');
+                // 车型下方直接列出该车型支持的服务，不做「全部支持」「除…外」等概括或排除表述
+                var summary = supported.map(function (type) { return OPS_STATION_SERVICES[type]; }).join('、');
                 return '<li><strong>' + escapeHtml(model.name) + '</strong><p>' + summary + '</p></li>';
             }).filter(Boolean);
 

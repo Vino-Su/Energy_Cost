@@ -50,10 +50,10 @@
             groupKey: 'city-steward',
             tint: APP_TINTS.vehicle,
             functions: [
-                { funcKey: 'vehicle-today-maintenance', name: '今日维护', icon: 'schedule', target: 'maintenance-today.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
-                { funcKey: 'vehicle-daily-maintenance', name: '日常维护任务', icon: 'maintenance', target: 'maintenance-tasks.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
-                { funcKey: 'vehicle-maintenance-issues', name: '日常维护异常项', icon: 'repair', target: 'maintenance-issues.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true },
-                { funcKey: 'vehicle-dynamic-work-orders', name: '动态运维工单', icon: 'repair', target: 'maintenance-dynamic-orders.html', roleIds: ['project-manager', 'safety-officer'], section: '维保管理', serviceVisible: true, quickReport: { order: 2, name: '动态运维工单上报', icon: 'toolbox', tint: 'dynamic', target: 'maintenance-dynamic-report.html' } },
+                { funcKey: 'vehicle-today-maintenance', name: '今日运维', icon: 'schedule', target: 'maintenance-today.html', roleIds: ['project-manager', 'safety-officer'], section: '运维管理', serviceVisible: true },
+                { funcKey: 'vehicle-daily-maintenance', name: '周期运维任务', icon: 'maintenance', target: 'maintenance-tasks.html', roleIds: ['project-manager', 'safety-officer'], section: '运维管理', serviceVisible: true },
+                { funcKey: 'vehicle-maintenance-issues', name: '周期运维异常项', icon: 'repair', target: 'maintenance-issues.html', roleIds: ['project-manager', 'safety-officer'], section: '运维管理', serviceVisible: false, tabVisible: false },
+                { funcKey: 'vehicle-dynamic-work-orders', name: '即时运维任务', icon: 'repair', target: 'maintenance-dynamic-orders.html', roleIds: ['project-manager', 'safety-officer'], section: '运维管理', serviceVisible: true, quickReport: { order: 2, name: '即时运维任务上报', icon: 'toolbox', tint: 'dynamic', target: 'maintenance-dynamic-report.html' } },
                 { funcKey: 'vehicle-map', name: '地图页', icon: 'map', target: 'vehicle-management.html', roleIds: ['driver'], sharedKey: 'map-entry', serviceVisible: false },
                 { funcKey: 'vehicle-schedule', name: '常规任务', icon: 'schedule', target: 'schedule-tasks.html', roleIds: ['driver'], section: '任务管理', serviceVisible: true },
                 { funcKey: 'vehicle-dynamic', name: '动态任务', icon: 'dynamic', target: 'dynamic-tasks.html', roleIds: ['driver'], section: '任务管理', serviceVisible: true },
@@ -61,8 +61,8 @@
                 { funcKey: 'vehicle-water', name: '加水上报', icon: 'water', target: 'water-report-ocr.html?from=vehicle', roleIds: ['driver'], sharedKey: 'water-report', section: '车务管理', serviceVisible: true },
                 { funcKey: 'vehicle-charge', name: '充电上报', icon: 'charge', target: 'charge-report-ocr.html?from=vehicle', roleIds: ['driver'], sharedKey: 'charge-report', section: '车务管理', serviceVisible: true },
                 { funcKey: 'vehicle-records', name: '上报记录', icon: 'records', target: 'records.html?from=vehicle', roleIds: ['driver'], sharedKey: 'energy-records', section: '车务管理', serviceVisible: true },
-                { funcKey: 'vehicle-repair', name: '故障报修', icon: 'repair', target: 'repair-bottomsheet.html?source=vehicle-management', roleIds: ['driver'], sharedKey: 'repair-report', section: '维保管理', serviceVisible: false, quickReport: { order: 3, name: '故障维修上报', icon: 'repair', tint: 'repair' } },
-                { funcKey: 'vehicle-maintenance', name: '维修记录', icon: 'maintenance', target: 'placeholder.html?from=repair-records&title=维修记录&returnUrl=vehicle-management.html%3Ftab%3Dservice', roleIds: ['driver'], section: '维保管理', serviceVisible: true },
+                { funcKey: 'vehicle-repair', name: '故障报修', icon: 'repair', target: 'repair-bottomsheet.html?source=vehicle-management', roleIds: ['driver'], sharedKey: 'repair-report', section: '运维管理', serviceVisible: false, quickReport: { order: 3, name: '故障维修上报', icon: 'repair', tint: 'repair' } },
+                { funcKey: 'vehicle-maintenance', name: '维修记录', icon: 'maintenance', target: 'repair-records.html?from=vehicle', roleIds: ['driver', 'project-manager', 'safety-officer'], section: '运维管理', serviceVisible: true },
                 { funcKey: 'vehicle-stat-trip', name: '出车统计', icon: 'statTrip', iconClass: 'stat-trip', target: 'placeholder.html?from=stats-trip&title=出车统计&returnUrl=vehicle-management.html%3Ftab%3Dservice', roleIds: ['driver'], section: '数据统计', serviceVisible: true },
                 { funcKey: 'vehicle-stat-task', name: '任务统计', icon: 'statTask', iconClass: 'stat-task', target: 'placeholder.html?from=stats-task&title=任务统计&returnUrl=vehicle-management.html%3Ftab%3Dservice', roleIds: ['driver'], section: '数据统计', serviceVisible: true }
             ]
@@ -82,7 +82,7 @@
                 { funcKey: 'inspection-water', name: '加水上报', icon: 'water', target: 'water-report-ocr.html?from=inspection', roleIds: ['inspector'], sharedKey: 'water-report', section: '车务管理', serviceVisible: true },
                 { funcKey: 'inspection-charge', name: '充电上报', icon: 'charge', target: 'charge-report-ocr.html?from=inspection', roleIds: ['inspector'], sharedKey: 'charge-report', section: '车务管理', serviceVisible: true },
                 { funcKey: 'inspection-records', name: '上报记录', icon: 'records', target: 'records.html?from=inspection', roleIds: ['inspector'], sharedKey: 'energy-records', section: '车务管理', serviceVisible: true },
-                { funcKey: 'inspection-repair', name: '故障报修', icon: 'repair', target: 'placeholder.html?from=inspection-repair&title=故障报修&returnUrl=inspection-management.html%3Ftab%3Dservice', roleIds: ['inspector'], sharedKey: 'repair-report', section: '维保管理', serviceVisible: false },
+                { funcKey: 'inspection-repair', name: '故障报修', icon: 'repair', target: 'placeholder.html?from=inspection-repair&title=故障报修&returnUrl=inspection-management.html%3Ftab%3Dservice', roleIds: ['inspector'], sharedKey: 'repair-report', section: '运维管理', serviceVisible: false },
                 { funcKey: 'inspection-stat', name: '巡查统计', icon: 'statTrip', iconClass: 'stat', target: 'placeholder.html?from=inspection-stat&title=巡查统计&returnUrl=inspection-management.html%3Ftab%3Dservice', roleIds: ['inspector'], section: '数据统计', serviceVisible: true }
             ]
         },
@@ -138,6 +138,7 @@
                     tint: app.tint, system: false, roleIds: f.roleIds ? f.roleIds.slice() : [],
                     sharedKey: f.sharedKey || '',
                     section: f.section || '常用服务', serviceVisible: f.serviceVisible !== false,
+                    tabVisible: f.tabVisible !== false,
                     iconClass: f.iconClass || f.icon,
                     quickReport: f.quickReport ? Object.assign({}, f.quickReport) : null
                 });
@@ -236,7 +237,7 @@
         });
         var seenShared = {};
         getRegisteredFunctions().forEach(function (f) {
-            if (f.system || !isAvailable(f, roleIds)) return;
+            if (f.system || !isAvailable(f, roleIds) || f.tabVisible === false) return;
             if (unionMode && f.sharedKey) {
                 if (seenShared[f.sharedKey]) return;
                 seenShared[f.sharedKey] = true;

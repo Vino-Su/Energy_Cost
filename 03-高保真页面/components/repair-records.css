@@ -1,0 +1,82 @@
+/* 维修记录：沿用常规任务/即时运维的状态分组、筛选与卡片语言，列表与详情共用状态标签体系。 */
+html { max-width: 375px; margin: auto; background: #f5f5f5; }
+body[data-page="repair-records"],
+body[data-page="repair-record-detail"] { margin: 0; color: #1f2329; background: #f5f5f5; }
+
+/* 列表 */
+body[data-page="repair-records"] .repair-records-page { min-height: 100vh; padding: 56px 0 calc(24px + env(safe-area-inset-bottom)); }
+body[data-page="repair-records"] .state-tab { white-space: nowrap; }
+.repair-records-toolbar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #f0f1f2; }
+.repair-records-toolbar .toolbar-chips { flex: 1; min-width: 0; }
+.repair-records-toolbar .filter-chip svg { width: 16px; height: 16px; color: #1677ff; flex: none; }
+.repair-records-list { display: grid; gap: 10px; padding: 12px 16px 24px; }
+.repair-record-card { display: block; min-width: 0; padding: 14px 16px; border-radius: 12px; background: #fff; color: #1f2329; text-decoration: none; box-shadow: 0 2px 8px rgba(31, 35, 41, .04); }
+.repair-record-card:active { background: #fafcff; }
+.repair-card-top { display: flex; align-items: center; gap: 8px; }
+.repair-card-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 22px; font-weight: 600; }
+.repair-card-vehicle { flex: none; color: #1f2329; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.repair-card-sep { flex: none; color: #c9cdd4; font-size: 12px; font-weight: 400; }
+.repair-card-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4e5969; font-size: 13px; font-weight: 500; }
+.repair-card-desc { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4e5969; font-size: 12px; line-height: 18px; }
+.repair-card-time { display: block; margin-top: 6px; color: #86909c; font-size: 11px; line-height: 17px; font-variant-numeric: tabular-nums; }
+
+/* 状态标签 */
+.repair-status { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 12px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+.repair-status.tone-new,
+.repair-status.tone-info,
+.repair-status.tone-processing { background: #e6f4ff; color: #1677ff; }
+.repair-status.tone-visitor,
+.repair-status.tone-claim-generated { background: #f9f0ff; color: #531dab; }
+.repair-status.tone-waiting,
+.repair-status.tone-warning { background: #fffbe6; color: #ad6800; }
+.repair-status.tone-parts { background: #fff7e6; color: #d46b08; }
+.repair-status.tone-danger { background: #fff2f0; color: #cf1322; }
+.repair-status.tone-success { background: #f6ffed; color: #389e0d; }
+.repair-status.tone-muted { background: #f2f3f5; color: #4e5969; }
+
+/* 空态 */
+.repair-empty { padding: 58px 24px; border-radius: 12px; background: #fff; text-align: center; color: #86909c; }
+.repair-empty svg { display: block; width: 44px; height: 44px; margin: 0 auto 14px; color: #bfbfbf; }
+.repair-empty strong { display: block; color: #1f2329; font-size: 15px; line-height: 22px; }
+.repair-empty p { margin: 6px 0 0; font-size: 12px; line-height: 19px; }
+.repair-empty a { display: inline-block; margin-top: 18px; min-height: 40px; padding: 0 18px; border-radius: 8px; background: #1677ff; color: #fff; font-size: 14px; line-height: 40px; text-decoration: none; }
+
+/* 详情 */
+body[data-page="repair-record-detail"] .repair-detail-page { min-height: 100vh; padding: 56px 0 calc(24px + env(safe-area-inset-bottom)); }
+.repair-detail-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: #fff; border-bottom: 1px solid #f0f1f2; }
+.repair-summary-main { min-width: 0; }
+.repair-summary-vehicle { display: block; color: #1f2329; font-size: 18px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.repair-summary-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; color: #86909c; font-size: 12px; line-height: 18px; }
+.repair-summary-meta .sep { color: #c9cdd4; }
+.repair-detail-tabs { position: sticky; top: 56px; z-index: 20; display: flex; background: #fff; border-bottom: 1px solid #e8e8e8; }
+.repair-detail-tab { position: relative; flex: 1; min-height: 46px; border: 0; background: none; color: #86909c; font: inherit; font-size: 14px; }
+.repair-detail-tab.active { color: #1677ff; font-weight: 600; }
+.repair-detail-tab.active::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 32px; height: 3px; border-radius: 3px 3px 0 0; background: #1677ff; transform: translateX(-50%); }
+.repair-detail-body { padding: 12px; }
+.repair-detail-section { margin-bottom: 12px; padding: 16px; border-radius: 12px; background: #fff; }
+.repair-detail-section:last-child { margin-bottom: 0; }
+.repair-section-title { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; color: #1f2329; font-size: 15px; line-height: 22px; font-weight: 600; }
+.repair-section-title::before { content: ""; flex: none; width: 3px; height: 15px; border-radius: 2px; background: #1677ff; }
+.repair-info-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f0f1f2; font-size: 14px; line-height: 21px; }
+.repair-detail-body[data-tab="repair"] .repair-info-row { grid-template-columns: 128px minmax(0, 1fr); }
+.repair-section-title + .repair-info-row { padding-top: 0; }
+.repair-info-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.repair-info-label { color: #86909c; }
+.repair-info-value { min-width: 0; color: #1f2329; overflow-wrap: anywhere; }
+.repair-info-value.is-multiline { white-space: pre-wrap; }
+.repair-info-value .repair-status { vertical-align: middle; }
+
+/* 列表筛选弹层：复用即时运维的时间与类型弹层结构，仅补充页面级间距 */
+body[data-page="repair-records"] .dynamic-time-panel,
+body[data-page="repair-records"] .filter-sheet { max-width: 375px; }
+
+@media (max-width: 360px) {
+  .repair-records-toolbar { padding-left: 12px; padding-right: 12px; }
+  .repair-records-list { padding-left: 12px; padding-right: 12px; }
+  .repair-record-card { padding: 13px 14px; }
+  .repair-info-row { grid-template-columns: 82px minmax(0, 1fr); gap: 10px; }
+  .repair-detail-body[data-tab="repair"] .repair-info-row { grid-template-columns: 128px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .repair-record-card, .dynamic-time-panel, .filter-sheet { transition: none !important; animation: none !important; }
+}

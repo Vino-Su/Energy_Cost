@@ -415,7 +415,7 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 @media(max-width:360px){.item-detail-sheet .sheet-footer .sheet-result-actions button.secondary-action{min-width:0;padding:0 10px}}
 /* 底部可用操作合计不超过2个时全部平铺，按钮等分撑满整行 */
 .sheet-result-actions.flat-actions button{flex:1 1 0;min-width:0}
-/* 「更多」弹层：仅展示发起报修与上报动态运维，尺寸贴合按钮 */
+/* 「更多」弹层：仅展示发起报修与上报即时运维，尺寸贴合按钮 */
 .item-detail-sheet .sheet-footer{position:relative}
 .sheet-more-menu{position:absolute;left:16px;bottom:calc(100% + 8px);z-index:6;display:flex;flex-direction:column;min-width:132px;padding:6px;border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(31,35,41,.16)}
 .sheet-more-menu[hidden]{display:none}
@@ -464,3 +464,55 @@ body[data-page="detail"] .detail-page{padding-bottom:calc(88px + env(safe-area-i
 .disposal-record .issue-repair-link{margin-top:6px}
 .disposal-empty{padding:12px;border-radius:8px;background:#f7f8fa;color:#86909c;font-size:12px;line-height:18px}
 .disposal-actions{margin-top:12px}
+/* ===== 任务更多操作（转派 / 终止）：入口位于主操作左侧，菜单向上展开 ===== */
+.action-more{position:relative;flex:0 0 44px;width:44px}
+.action-more__btn{box-sizing:border-box;width:100%;height:44px;padding:0;border:1px solid #e5e6eb;border-radius:8px;background:#fff;color:#1677ff;display:grid;place-items:center;cursor:pointer}
+.action-more__btn:active{background:#f2f7ff}
+.action-more__btn:focus-visible{outline:2px solid #1677ff;outline-offset:2px}
+.action-more__btn svg{width:20px;height:20px}
+.action-more__menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;display:flex;flex-direction:column;min-width:132px;padding:4px 0;border-radius:12px;background:#fff;box-shadow:0 8px 24px rgba(15,35,70,.18);overflow:hidden}
+.action-more__menu[hidden]{display:none}
+.action-more__menu button{flex:none;height:40px;padding:0 16px;border:0;border-radius:0;background:#fff;color:#1f2329;font-size:14px;line-height:40px;text-align:left;white-space:nowrap}
+.action-buttons .action-more .action-more__menu button{flex:none;min-width:0;width:100%}
+.action-more__menu button:active{background:#f5f5f5}
+.action-more__menu button[data-task-action="terminate"],.action-more__menu button[data-order-action="terminate"]{color:#cf1322}
+/* 周期运维进行中：更多按钮与保存进度、阶段操作并排 */
+.bar-main-row .action-more{flex:0 0 44px}
+/* ===== 任务操作弹窗（转派 / 终止，需填写原因）：与巡查任务一致的居中弹窗 ===== */
+.task-op-layer{position:fixed;inset:0;z-index:2100}
+.task-op-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)}
+.task-op-dialog{width:280px;max-width:100%;overflow:hidden;border-radius:16px;background:#fff;animation:taskOpDialogIn .18s ease-out}
+@keyframes taskOpDialogIn{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+.task-op-dialog__title{padding:20px 20px 8px;color:#1f2329;font-size:16px;font-weight:600;line-height:24px}
+.task-op-dialog__desc{padding:0 20px;color:#86909c;font-size:13px;line-height:20px}
+.task-op-dialog__body{padding:4px 20px 20px}
+.task-op-dialog__label{display:block;margin:12px 0 8px;color:#1f2329;font-size:14px;line-height:22px}
+.task-op-dialog__label::before{content:'*';margin-right:4px;color:#ff4d4f}
+.task-op-dialog__reason{box-sizing:border-box;width:100%;height:88px;padding:10px 12px;border:1px solid #e5e6eb;border-radius:8px;background:#f7f8fa;color:#1f2329;font-family:inherit;font-size:14px;line-height:22px;outline:none;resize:none}
+.task-op-dialog__reason:focus{border-color:#1677ff;background:#fff}
+.task-op-dialog__error{min-height:18px;margin-top:4px;color:#ff4d4f;font-size:12px;line-height:18px}
+.task-op-dialog__actions{display:flex;gap:10px;padding:0 20px 20px}
+.task-op-dialog__button{flex:1;height:44px;border:0;border-radius:8px;font-size:16px;font-weight:600}
+.task-op-dialog__button--cancel{background:#f5f5f5;color:#1f2329}
+.task-op-dialog__button--primary{background:#1677ff;color:#fff}
+.task-op-dialog__button--danger{background:#ff4d4f;color:#fff}
+.task-op-dialog__button:active{opacity:.85}
+.task-op-dialog__button[disabled]{opacity:.6}
+@media(prefers-reduced-motion:reduce){.task-op-dialog{animation:none}}
+/* 任务信息页签：任务时间线按实际发生时间倒序，圆点颜色区分任务级事件类型 */
+.task-timeline{position:relative;margin:0;padding:0 0 0 20px;list-style:none}
+.task-timeline::before{content:"";position:absolute;left:4px;top:7px;bottom:7px;width:1px;background:#e5e6eb}
+.task-timeline-item{position:relative;padding-bottom:16px}
+.task-timeline-item:last-child{padding-bottom:0}
+.task-timeline-dot{position:absolute;left:-20px;top:5px;width:9px;height:9px;border-radius:50%;background:#1677ff;box-shadow:0 0 0 2px #e6f4ff}
+.task-timeline-item.is-execute .task-timeline-dot{background:#1677ff}
+.task-timeline-item.is-end .task-timeline-dot{background:#52c41a;box-shadow:0 0 0 2px #f6ffed}
+.task-timeline-item.is-action .task-timeline-dot{background:#531dab;box-shadow:0 0 0 2px #f9f0ff}
+.task-timeline-body{min-width:0}
+.task-timeline-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.task-timeline-title{font-size:14px;line-height:21px;font-weight:600;color:#1f2329}
+.task-timeline-badge{flex:none;padding:1px 6px;border-radius:4px;background:#fffbe6;color:#d48806;font-size:12px;line-height:18px}
+.task-timeline-meta{margin:2px 0 0;font-size:12px;line-height:18px;color:#86909c;overflow-wrap:anywhere}
+.task-timeline-text{margin:4px 0 0;font-size:13px;line-height:20px;color:#4e5969;overflow-wrap:anywhere;white-space:pre-wrap}
+.task-timeline-empty{margin:0;padding:12px;border-radius:8px;background:#f7f8fa;color:#86909c;font-size:12px;line-height:18px}
+@media(max-width:360px){.task-timeline{padding-left:18px}.task-timeline-dot{left:-18px}}

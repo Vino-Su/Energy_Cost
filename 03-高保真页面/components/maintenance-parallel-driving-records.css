@@ -1,0 +1,107 @@
+/* 平行驾驶请求记录：沿用 APP 蓝白规范与任务状态标签语言，进行中优先、接单驾驶员可直达通话。 */
+body[data-page="parallel-driving-records"] { margin: 0; color: #1f2329; background: #f5f5f5; }
+body[data-page="parallel-driving-records"] .pd-page { min-height: 100vh; padding: 56px 0 calc(28px + env(safe-area-inset-bottom)); }
+
+/* 状态分组 */
+.pd-tabbar { position: sticky; top: 56px; z-index: 20; display: flex; align-items: stretch; background: #fff; border-bottom: 1px solid #e8e8e8; }
+.pd-tabs { display: flex; flex: 1; min-width: 0; }
+.pd-tab { position: relative; flex: 1; min-height: 44px; border: 0; background: none; color: #00000073; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.pd-tab.active { color: #1677ff; font-weight: 600; }
+.pd-tab.active::after { content: ""; position: absolute; left: 32%; right: 32%; bottom: 0; height: 3px; border-radius: 3px; background: #1677ff; }
+.pd-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #e6f4ff; color: #1677ff; font-size: 12px; line-height: 18px; font-weight: 500; vertical-align: middle; }
+
+/* 列表与卡片 */
+.pd-list { display: grid; gap: 10px; padding: 12px 16px 0; }
+.pd-card { position: relative; min-width: 0; padding: 12px 16px; border: 1px solid transparent; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgba(31, 35, 41, .04); }
+.pd-card.is-highlight { border-color: #91caff; box-shadow: 0 0 0 3px #e6f4ff, 0 6px 18px rgba(22, 119, 255, .14); animation: pd-highlight 1.1s ease-out; }
+@keyframes pd-highlight { from { background: #f0f7ff; } to { background: #fff; } }
+.pd-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pd-vehicle { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.pd-vehicle strong { flex: none; color: #1f2329; font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+.pd-status { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 12px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+.pd-status.tone-warning { background: #fffbe6; color: #ad6800; }
+.pd-status.tone-success { background: #f6ffed; color: #389e0d; }
+.pd-status.tone-muted { background: #f2f3f5; color: #4e5969; }
+.pd-status.tone-danger { background: #fff2f0; color: #cf1322; }
+.pd-meta { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: #86909c; font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.pd-requester { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1f2329; font-size: 12px; line-height: 18px; font-weight: 500; }
+.pd-requester i { flex: none; color: #86909c; font-size: 11px; font-style: normal; font-weight: 400; }
+.pd-sep { flex: none; color: #c9cdd4; font-size: 11px; line-height: 18px; }
+.pd-time { flex: none; color: #86909c; font-size: 11px; line-height: 18px; white-space: nowrap; }
+.pd-cancel-link { display: inline-flex; align-items: center; flex: none; min-height: 28px; margin: -5px 0 -5px auto; padding: 0 0 0 10px; border: 0; background: none; color: #cf1322; font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
+.pd-cancel-link:active { opacity: .7; }
+
+/* 接单人 */
+.pd-driver { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f2f3f5; }
+.pd-avatar { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: #e6f4ff; color: #1677ff; font-size: 13px; line-height: 1; font-weight: 600; }
+.pd-driver-main { display: flex; align-items: baseline; gap: 4px; flex: 1; min-width: 0; }
+.pd-driver-main strong { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1f2329; font-size: 13px; line-height: 19px; font-weight: 600; }
+.pd-driver-main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #86909c; font-size: 11px; line-height: 16px; }
+.pd-call { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; height: 32px; padding: 0 10px; border: 1px solid #1677ff; border-radius: 7px; background: #1677ff; color: #fff; font: inherit; font-size: 12px; line-height: 1; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.pd-call:active { opacity: .85; }
+.pd-call svg { width: 14px; height: 14px; }
+.pd-driver.is-finished .pd-avatar { background: #f2f3f5; color: #86909c; }
+.pd-driver.is-syncing .pd-avatar { background: #fffbe6; color: #ad6800; }
+
+/* 空态 */
+.pd-empty { margin: 0; padding: 46px 24px 40px; border-radius: 12px; background: #fff; text-align: center; color: #86909c; }
+.pd-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 16px; background: #e6f4ff; color: #1677ff; }
+.pd-empty-icon svg { width: 26px; height: 26px; }
+.pd-empty strong { display: block; color: #1f2329; font-size: 15px; line-height: 22px; font-weight: 600; }
+.pd-empty p { margin-top: 6px; font-size: 12px; line-height: 19px; }
+.pd-empty-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 120px; height: 40px; margin-top: 18px; padding: 0 18px; border: 1px solid #1677ff; border-radius: 8px; background: #1677ff; color: #fff; font: inherit; font-size: 14px; line-height: 1; font-weight: 500; cursor: pointer; }
+.pd-empty-btn + .pd-empty-btn { margin-left: 8px; }
+.pd-empty-btn.secondary { border-color: #e5e6eb; background: #fff; color: #4e5969; }
+
+/* 通话弹层 */
+.pd-call-wrap { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: flex-end; justify-content: center; }
+.pd-call-wrap[hidden], .pd-dialog-wrap[hidden] { display: none !important; }
+.pd-call-backdrop { position: absolute; inset: 0; width: 100%; border: 0; background: rgba(0, 0, 0, .46); }
+.pd-call-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 375px; max-height: 90vh; max-height: 90dvh; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; background: #fff; box-shadow: 0 -6px 24px rgba(0, 0, 0, .16); animation: pd-sheet-up .2s ease-out; }
+@keyframes pd-sheet-up { from { transform: translateY(22px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.pd-call-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pd-call-head h2 { margin: 0; color: #1f2329; font-size: 17px; line-height: 24px; font-weight: 600; }
+.pd-call-close { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: #f5f5f5; color: #4e5969; font-size: 20px; line-height: 1; cursor: pointer; }
+.pd-call-driver { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 0 12px; text-align: center; }
+.pd-call-avatar { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 4px; border-radius: 50%; background: #e6f4ff; color: #1677ff; font-size: 28px; line-height: 1; font-weight: 600; }
+.pd-call-sheet[data-state="calling"] .pd-call-avatar { animation: pd-call-ring 1.4s ease-out infinite; }
+@keyframes pd-call-ring { 0% { box-shadow: 0 0 0 0 rgba(22, 119, 255, .28); } 70% { box-shadow: 0 0 0 14px rgba(22, 119, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(22, 119, 255, 0); } }
+.pd-call-driver strong { color: #1f2329; font-size: 18px; line-height: 26px; font-weight: 600; }
+.pd-call-driver span { color: #86909c; font-size: 12px; line-height: 18px; }
+.pd-call-state { min-height: 48px; padding: 2px 0 8px; text-align: center; }
+.pd-call-state strong { display: block; color: #1f2329; font-size: 15px; line-height: 22px; font-weight: 600; }
+.pd-call-state span { display: block; margin-top: 2px; color: #86909c; font-size: 11px; line-height: 17px; }
+.pd-call-timer { display: block; color: #1f2329; font-size: 26px; line-height: 34px; font-weight: 600; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.pd-call-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: #f7f8fa; color: #86909c; font-size: 11px; line-height: 17px; text-align: center; }
+.pd-call-actions { display: flex; gap: 10px; margin-top: 14px; }
+.pd-call-actions button { flex: 1; height: 44px; border: 1px solid #e5e6eb; border-radius: 8px; background: #fff; color: #1f2329; font: inherit; font-size: 15px; line-height: 42px; font-weight: 500; cursor: pointer; }
+.pd-call-actions .primary { border-color: #1677ff; background: #1677ff; color: #fff; }
+.pd-call-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.pd-call-actions button svg { width: 18px; height: 18px; }
+.pd-call-actions .danger { border-color: #ff4d4f; background: #ff4d4f; color: #fff; }
+.pd-call-actions button:active { opacity: .85; }
+.pd-call-actions button:disabled { opacity: .5; cursor: default; }
+.pd-call-demo { margin: 10px 0 0; color: #b0b4bb; font-size: 10px; line-height: 16px; text-align: center; }
+
+/* 取消确认弹窗 */
+.pd-dialog-wrap { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 24px; }
+.pd-dialog-backdrop { position: absolute; inset: 0; width: 100%; border: 0; background: rgba(0, 0, 0, .46); }
+.pd-dialog { position: relative; width: 100%; max-width: 300px; padding: 22px 20px 18px; border-radius: 16px; background: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); text-align: center; }
+.pd-dialog h2 { margin: 0; color: #1f2329; font-size: 16px; line-height: 24px; font-weight: 600; }
+.pd-dialog p { margin: 8px 0 0; color: #4e5969; font-size: 13px; line-height: 20px; }
+.pd-dialog-actions { display: flex; gap: 10px; margin-top: 18px; }
+.pd-dialog-actions button { flex: 1; height: 40px; border: 1px solid #e5e6eb; border-radius: 8px; background: #fff; color: #1f2329; font: inherit; font-size: 14px; line-height: 38px; font-weight: 500; cursor: pointer; }
+.pd-dialog-actions .danger { border-color: #ff4d4f; background: #ff4d4f; color: #fff; }
+.pd-dialog-actions button:active { opacity: .85; }
+body.pd-lock { overflow: hidden; }
+
+@media (max-width: 360px) {
+  .pd-list { padding-left: 12px; padding-right: 12px; }
+  .pd-card { padding-left: 14px; padding-right: 14px; }
+  .pd-driver { flex-wrap: wrap; }
+  .pd-driver-main { flex: 1 1 calc(100% - 40px); }
+  .pd-call { flex: 1 1 100%; margin-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-card, .pd-call-sheet, .pd-call-avatar { animation: none !important; }
+}

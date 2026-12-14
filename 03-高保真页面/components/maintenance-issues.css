@@ -1,4 +1,4 @@
-/* 复用日常维护列表与异常处置组件，保持同一移动端工作空间。 */
+/* 复用周期运维列表与异常处置组件，保持同一移动端工作空间。 */
 body[data-page="issues"] #capsule{max-width:430px}
 .issue-query{padding:12px 16px 0;background:#fff}
 .issue-search{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid #e8e8e8;border-radius:8px;background:#f5f5f5;color:#00000073}

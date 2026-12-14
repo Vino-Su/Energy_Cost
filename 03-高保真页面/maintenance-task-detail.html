@@ -2,13 +2,102 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>日常维护任务详情 - 城市管家</title>
+  <title>周期运维任务详情 - 城市管家</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
   <link rel="stylesheet" href="components/maintenance-detail.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="components/maintenance-today.css">
+  <link rel="stylesheet" href="components/maintenance-supply-point.css">
+  <link rel="stylesheet" href="components/maintenance-parallel-driving.css">
+  <link rel="stylesheet" href="components/repair-report.css">
 </head>
 <body data-page="detail">
   <div id="capsule"></div><main class="detail-page" id="detailRoot"></main><footer class="action-bar" id="actionBar"></footer>
   <div id="dialogLayer"></div><div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance-location-data.js"></script><script src="components/maintenance-scan-session.js"></script><script src="components/maintenance.js"></script><script src="components/vendor/qrcode.js"></script><script src="components/maintenance-materials.js"></script>
+  <div id="vehicleLocationSheet" class="location-sheet-wrap" hidden>
+    <section class="location-sheet" role="dialog" aria-modal="true" aria-labelledby="locationSheetTitle">
+      <div class="location-map" id="locationMap" aria-label="车辆与我的实时位置地图"></div>
+      <div class="location-map-fallback" id="locationMapFallback" hidden><strong>地图加载失败</strong><span>位置信息仍可查看，可刷新重试</span></div>
+      <span class="location-tile-tip" id="locationTileTip" hidden>底图加载失败，仅显示位置点位</span>
+      <div class="location-route-info" id="locationRouteInfo" hidden>正在规划路线…</div>
+      <div class="location-topbar">
+        <button type="button" class="location-back" data-location-close aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="location-sheet-heading"><strong id="locationSheetTitle">车辆实时位置</strong></div>
+        <button type="button" class="location-records" data-parallel-records aria-label="查看平行驾驶请求记录">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 4h12v16H6z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+          <em class="location-records-badge" data-parallel-records-badge hidden>0</em>
+        </button>
+      </div>
+      <div class="location-map-empty" id="locationMapEmpty" hidden><strong>暂无车辆位置</strong><span>可稍后刷新重试</span></div>
+      <div class="location-bottom">
+        <div class="location-info" aria-live="polite">
+          <div class="location-info-main">
+            <div class="location-info-title"><strong id="locationIdentity">车辆</strong><span id="locationDistance">距您 距离未知</span></div>
+            <span class="location-status-tag online" id="locationStatus">在线</span>
+          </div>
+          <div class="vehicle-telemetry" aria-label="车辆实时状态">
+            <div class="vehicle-telemetry-item"><span>电量</span><strong id="locationBattery">—</strong></div>
+            <div class="vehicle-telemetry-item"><span>水量</span><strong id="locationWater">—</strong></div>
+            <div class="vehicle-telemetry-item"><span>速度</span><strong id="locationSpeed">—</strong></div>
+            <div class="vehicle-telemetry-item"><span>上报时间</span><strong id="locationTelemetryAt">—</strong></div>
+          </div>
+        </div>
+        <div id="locationSupplyPoint"></div>
+        <div class="location-actions">
+          <button type="button" class="location-refresh" id="locationRefresh">刷新位置</button>
+          <button type="button" class="location-navigate" id="locationNavigate">导航到车辆</button>
+        </div>
+        <div class="location-tools" aria-label="车辆业务功能">
+          <button type="button" class="location-tool" id="locationParallelDriving" aria-label="请求平行驾驶" aria-haspopup="dialog" aria-controls="parallelDrivingSheet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M4 11h6m4 0h6m-8 3v6"/></svg>
+            <span>请求平行驾驶</span>
+          </button>
+          <button type="button" class="location-tool" id="locationTasks" aria-label="查看车辆今日任务">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>
+            <span>今日任务</span>
+            <em class="location-tool-count" id="locationTaskCount" hidden>0</em>
+          </button>
+        </div>
+        <p class="location-hint" id="locationHint">位置每 5 秒自动刷新，请在安全位置查看</p>
+      </div>
+    </section>
+  </div>
+  <div id="parallelDrivingSheet" class="parallel-driving-wrap" hidden>
+    <button type="button" class="parallel-driving-backdrop" data-parallel-close aria-label="关闭平行驾驶请求"></button>
+    <section class="parallel-driving-sheet" role="dialog" aria-modal="true" aria-labelledby="parallelDrivingTitle">
+      <header class="parallel-driving-head"><h2 id="parallelDrivingTitle" tabindex="-1">请求平行驾驶</h2><button type="button" class="parallel-driving-close" data-parallel-close aria-label="关闭">×</button></header>
+      <form id="parallelDrivingForm" class="parallel-driving-form" novalidate>
+        <div class="parallel-driving-field">
+          <label for="parallelDrivingVehicle" class="parallel-driving-label">车辆编号</label>
+          <input id="parallelDrivingVehicle" class="parallel-driving-vehicle" readonly aria-describedby="parallelDrivingVehicleHint">
+          <p class="parallel-driving-field-hint" id="parallelDrivingVehicleHint">已自动带入当前车辆</p>
+        </div>
+        <div class="parallel-driving-field">
+          <label for="parallelDrivingContent" class="parallel-driving-label"><span class="required">*</span>请求内容</label>
+          <div class="parallel-driving-input">
+            <textarea id="parallelDrivingContent" rows="4" maxlength="500" required placeholder="请描述需要平行驾驶协助的情况" aria-describedby="parallelDrivingVoiceHint parallelDrivingError"></textarea>
+            <button type="button" class="parallel-driving-voice" id="parallelDrivingVoice" aria-label="语音录入请求内容" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2M12 18v3M9 21h6"/></svg><span id="parallelDrivingVoiceLabel">语音</span>
+            </button>
+          </div>
+          <div class="parallel-driving-input-meta"><span id="parallelDrivingVoiceHint" role="status">支持语音录入，识别后可继续编辑</span><span id="parallelDrivingCount" class="parallel-driving-count">0/500</span></div>
+          <p id="parallelDrivingError" class="parallel-driving-error" role="alert" hidden></p>
+        </div>
+        <p class="parallel-driving-note">提交后可查看受理进度与接单驾驶员，驾驶处理仍由平行驾驶平台承担。</p>
+        <div class="parallel-driving-actions"><button type="button" data-parallel-close>取消</button><button type="submit" class="parallel-driving-submit" id="parallelDrivingSubmit">提交请求</button></div>
+        <p class="parallel-driving-demo">原型演示：提交后模拟平台受理与驾驶员接单</p>
+      </form>
+      <div class="parallel-driving-success" id="parallelDrivingSuccess" role="status" hidden>
+        <div class="parallel-driving-success-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h3>平行驾驶请求已提交</h3><p id="parallelDrivingSuccessVehicle"></p><p id="parallelDrivingSuccessId" class="parallel-driving-id"></p><p>已通知平行驾驶平台，受理后可查看接单驾驶员并联系</p>
+        <p class="parallel-driving-demo">原型演示：约 8 秒后模拟驾驶员接单</p>
+        <div class="parallel-driving-actions"><button type="button" class="parallel-driving-secondary" id="parallelDrivingDone" data-parallel-close>返回地图</button><button type="button" class="parallel-driving-done" id="parallelDrivingViewRecord">查看请求</button></div>
+      </div>
+    </section>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="components/app-common.js"></script><script src="components/top-capsule.js"></script><script src="components/city-steward-role.js"></script><script src="components/maintenance-data.js"></script><script src="components/maintenance-location-data.js"></script><script src="components/maintenance-supply-point.js"></script><script src="components/maintenance-scan-session.js"></script><script src="components/repair-report.js"></script><script src="components/maintenance.js"></script><script src="components/vendor/qrcode.js"></script><script src="components/maintenance-materials.js"></script><script src="components/maintenance-parallel-driving-store.js"></script><script src="components/maintenance-parallel-driving.js"></script><script src="components/maintenance-vehicle-location.js"></script>
 </body></html>

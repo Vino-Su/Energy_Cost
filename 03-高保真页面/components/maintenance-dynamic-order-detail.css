@@ -1,4 +1,4 @@
-/* 动态运维工单简化详情：保留扫码开始与工具物料，聚焦工单内容、完成与报修。 */
+/* 即时运维任务简化详情：保留扫码开始与工具物料，聚焦任务内容、完成与报修。 */
 html{max-width:430px;margin:auto;background:#f5f5f5}
 body[data-page="dynamic-order-detail"]{color:#1f2329;background:#f5f5f5}
 body[data-page="dynamic-order-detail"] .dynamic-order-detail-page{min-height:100vh;padding:56px 0 calc(112px + env(safe-area-inset-bottom))}
@@ -14,10 +14,14 @@ body[data-page="dynamic-order-detail"] .dynamic-order-detail-page{min-height:100
 .dynamic-detail-section:first-child{margin-top:0}
 .dynamic-section-title{display:flex;align-items:center;gap:7px;margin:0 0 10px;font-size:15px;line-height:22px;font-weight:600}
 .dynamic-section-title::before{content:"";flex:none;width:3px;height:15px;border-radius:2px;background:#1677ff}
-.dynamic-info-row{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:start;gap:12px;padding:9px 0;border-bottom:1px solid #f0f1f2;font-size:14px;line-height:21px}
+.dynamic-info-row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:start;gap:12px;padding:9px 0;border-bottom:1px solid #f0f1f2;font-size:14px;line-height:21px}
 .dynamic-info-row:last-child{padding-bottom:0;border-bottom:0}
 .dynamic-info-row>span:first-child{color:#86909c}
 .dynamic-info-row>span:last-child{color:#1f2329;overflow-wrap:anywhere;white-space:pre-wrap}
+.dynamic-info-row .timeline-media{margin-top:0}
+/* 任务等级：紧急使用错误浅底强调，一般保持中性灰，避免与状态标签混淆 */
+.dynamic-level{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;background:#f2f3f5;color:#4e5969;font-size:12px;line-height:20px;font-weight:500}
+.dynamic-level.is-urgent{background:#fff2f0;color:#cf1322}
 .dynamic-repair-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .dynamic-repair-head .dynamic-section-title{margin:0}
 .dynamic-repair-status{flex:none;padding:2px 7px;border-radius:4px;background:#e6f4ff;color:#1677ff;font-size:12px;line-height:18px}
@@ -40,6 +44,37 @@ body[data-page="dynamic-order-detail"] .dynamic-order-detail-page{min-height:100
 .dynamic-complete-section .field-hint{margin-top:8px}
 .dynamic-complete-section .notice{margin:0 0 12px}
 .complete-counter{margin-top:4px;text-align:right;font-size:12px;line-height:18px;color:#86909c}
+/* 确认完成弹窗：任务上下文、字段与提示间距 */
+.complete-dialog-task{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#f7f8fa;font-size:13px;line-height:20px;color:#4e5969;overflow-wrap:anywhere}
+.complete-dialog-task span{flex:none;color:#86909c;font-size:12px}
+.complete-dialog .field{margin-top:0}
+.complete-dialog .notice{margin:0 0 12px}
+.complete-dialog .field-hint{margin-top:8px}
+.complete-dialog .complete-counter{margin-top:6px}
+/* 完成情况只读态：已完成任务展示完成说明，空值提示未填写 */
+.dynamic-complete-section.is-readonly .complete-readonly{padding:10px 12px;border-radius:8px;background:#f7f8fa;font-size:14px;line-height:22px;color:#1f2329;white-space:pre-wrap;overflow-wrap:anywhere}
+.dynamic-complete-section.is-readonly .complete-readonly.is-empty{color:#86909c}
+/* 任务时间线：仅展示已发生事件，按实际发生时间倒序，圆点颜色区分事件类型 */
+.dynamic-timeline{position:relative;margin:0;padding:0 0 0 20px;list-style:none}
+.dynamic-timeline::before{content:"";position:absolute;left:4px;top:7px;bottom:7px;width:1px;background:#e5e6eb}
+.timeline-item{position:relative;padding-bottom:16px}
+.timeline-item:last-child{padding-bottom:0}
+.timeline-dot{position:absolute;left:-20px;top:5px;width:9px;height:9px;border-radius:50%;background:#1677ff;box-shadow:0 0 0 2px #e6f4ff}
+.timeline-item.is-assign .timeline-dot{background:#faad14;box-shadow:0 0 0 2px #fffbe6}
+.timeline-item.is-execute .timeline-dot{background:#1677ff}
+.timeline-item.is-repair .timeline-dot{background:#ff4d4f;box-shadow:0 0 0 2px #fff2f0}
+.timeline-item.is-end .timeline-dot{background:#52c41a;box-shadow:0 0 0 2px #f6ffed}
+.timeline-item.is-action .timeline-dot{background:#531dab;box-shadow:0 0 0 2px #f9f0ff}
+.timeline-body{min-width:0}
+.timeline-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.timeline-title{font-size:14px;line-height:21px;font-weight:600;color:#1f2329}
+.timeline-badge{flex:none;padding:1px 6px;border-radius:4px;background:#fffbe6;color:#d48806;font-size:12px;line-height:18px}
+.timeline-meta{margin:2px 0 0;font-size:12px;line-height:18px;color:#86909c;overflow-wrap:anywhere}
+.timeline-text{margin:4px 0 0;font-size:13px;line-height:20px;color:#4e5969;overflow-wrap:anywhere;white-space:pre-wrap}
+.timeline-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.timeline-media{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.timeline-media .issue-media{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:4px 8px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;color:#1677ff;font-size:12px}
+.timeline-media .issue-media svg{width:16px;height:16px}
 .dynamic-detail-empty{padding:72px 24px;text-align:center;color:#86909c}
 .dynamic-detail-empty svg{display:block;width:48px;height:48px;margin:0 auto 14px;color:#bfbfbf}
 .dynamic-detail-empty strong{display:block;color:#1f2329;font-size:15px;line-height:22px}
@@ -50,11 +85,11 @@ body[data-page="dynamic-order-detail"] .dynamic-order-detail-page{min-height:100
 #dynamicDialogLayer .sheet{max-width:430px}
 #dynamicDialogLayer .sheet-body{padding-top:2px}
 #dynamicDialogLayer .dynamic-info-list{margin-bottom:4px}
-#dynamicDialogLayer .dynamic-info-row{grid-template-columns:76px minmax(0,1fr)}
+#dynamicDialogLayer .dynamic-info-row{grid-template-columns:84px minmax(0,1fr)}
 #dynamicDialogLayer .field{margin-top:14px}
 #dynamicDialogLayer .field:first-child{margin-top:0}
 #dynamicDialogLayer .media-grid{margin-top:8px}
 #dynamicDialogLayer .media-grid:empty{display:none}
 #dynamicDialogLayer .capture-label{margin-top:8px}
 #dynamicDialogLayer .sheet-actions{margin-top:18px}
-@media(max-width:360px){.dynamic-detail-section{padding:14px 12px}.dynamic-info-row{grid-template-columns:76px minmax(0,1fr)}}
+@media(max-width:360px){.dynamic-detail-section{padding:14px 12px}.dynamic-info-row{grid-template-columns:84px minmax(0,1fr)}.dynamic-timeline{padding-left:18px}.timeline-dot{left:-18px}}

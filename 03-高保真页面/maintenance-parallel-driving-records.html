@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>平行驾驶请求 - 城市管家</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="components/top-capsule.css"><link rel="stylesheet" href="components/maintenance.css">
+  <link rel="stylesheet" href="components/maintenance-parallel-driving-records.css">
+</head>
+<body data-page="parallel-driving-records" data-no-project-switcher="true">
+  <div id="capsule"></div>
+  <main class="pd-page">
+    <div class="pd-tabbar" id="pdTabbar">
+      <nav class="pd-tabs" id="pdTabs" role="tablist" aria-label="请求状态"></nav>
+    </div>
+    <section class="pd-list" id="pdList" aria-live="polite"></section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="pdCallSheet" class="pd-call-wrap" hidden></div>
+  <div id="pdCancelDialog" class="pd-dialog-wrap" hidden></div>
+  <script src="components/app-common.js"></script>
+  <script src="components/top-capsule.js"></script>
+  <script src="components/city-steward-role.js"></script>
+  <script src="components/maintenance-parallel-driving-store.js"></script>
+  <script src="components/maintenance-parallel-driving-records.js"></script>
+</body>
+</html>
