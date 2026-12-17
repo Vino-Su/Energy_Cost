@@ -34,7 +34,7 @@
   function vehicleWorkSummary(network, plate) {
     function matches(t) { return t.network === network || (!t.network && t.plate === plate); }
     var plans = api.all().filter(function (t) { return api.inToday(t) && matches(t); });
-    var orders = api.dynamicAll().filter(function (t) { return ['pending', 'running', 'overdue'].includes(t.status) && matches(t); });
+    var orders = api.dynamicAll().filter(function (t) { return ['pending', 'running'].includes(t.status) && matches(t); });
     return '周期运维 ' + plans.length + ' 项 · 即时运维 ' + orders.length + ' 项';
   }
   function taskNetwork() {
@@ -61,7 +61,7 @@
       var networks = DEMO.slice();
       api.dynamicAll().forEach(function (order) {
         var network = order.network || Object.keys(loc.vehicles).find(function (key) { return loc.vehicles[key].plate === order.plate; });
-        if (network && networks.indexOf(network) < 0 && ['pending', 'running', 'overdue'].includes(order.status)) networks.push(network);
+        if (network && networks.indexOf(network) < 0 && ['pending', 'running'].includes(order.status)) networks.push(network);
       });
       networks.forEach(function (network) {
         var vehicle = loc.vehicles[network];

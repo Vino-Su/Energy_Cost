@@ -39,13 +39,13 @@
   var mapReturnScroll = null;
   var dynamicErrorNotified = false;
   var role = api ? api.role : CityStewardRole.getCurrentRole().id;
-  var DYNAMIC_STATUS_LABELS = { pending: '待处理', running: '进行中', overdue: '已逾期', completed: '已完成', 'late-completed': '逾期完成', transferred: '已转派', terminated: '已终止' };
+  var DYNAMIC_STATUS_LABELS = { pending: '待处理', running: '进行中', completed: '已完成', transferred: '已转派', terminated: '已终止' };
 
   function esc(v) { return api ? api.esc(v) : String(v == null ? '' : v); }
   function todayKey() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }); }
   function isFinished(t) { return ['completed', 'late-completed', 'transferred', 'terminated', 'invalid'].indexOf(t.status) > -1; }
   function isDoneToday(t) { return ['completed', 'late-completed'].indexOf(t.status) > -1 && (t.completedAt || '').slice(0, 10) === todayKey(); }
-  // 即时任务已完成口径：今日完成或逾期完成，且完成人为当前登录人员；不含已转派、已终止。
+  // 即时任务已完成口径：今日完成且完成人为当前登录人员；不含已转派、已终止。
   function isDynamicDoneToday(order) { return isDoneToday(order); }
   function isMyDynamicDone(order) {
     if (!isDynamicDoneToday(order)) return false;
@@ -69,8 +69,8 @@
     if (t.status === 'running') return 'running';
     return 'pending';
   }
-  function dynamicKind(order) { return order.status === 'overdue' ? 'overdue' : order.status === 'running' ? 'running' : ['completed','late-completed','transferred','terminated'].includes(order.status) ? 'done' : 'pending'; }
-  function dynamicLabel(order) { return DYNAMIC_STATUS_LABELS[order.status] || order.status || '待处理'; }
+  function dynamicKind(order) { return order.status === 'running' ? 'running' : ['completed','late-completed','transferred','terminated'].includes(order.status) ? 'done' : 'pending'; }
+  function dynamicLabel(order) { if (order.status === 'overdue') return '待处理'; if (order.status === 'late-completed') return '已完成'; return DYNAMIC_STATUS_LABELS[order.status] || order.status || '待处理'; }
   function formatDistance(m) {
     if (m == null) return '—';
     return m < 1000 ? Math.round(m) + ' 米' : (m / 1000).toFixed(1) + ' 公里';
@@ -221,20 +221,24 @@
     var actionClass = kind === 'done' ? 'view' : (kind === 'running' ? 'continue' : '');
     var name = api.dynamicActionName(order);
     var desc = order.description || '未填写问题描述';
-    // 已完成卡片的第三行展示实际完成时间，其余状态仍展示截止时间。
+    // 已完成卡片展示实际完成时间；未结束任务不再展示截止时间。
     var timeText = kind === 'done'
       ? (order.completedAt ? '完成 ' + api.shortDeadline(order.completedAt) : '')
-      : (order.deadline ? '截止 ' + api.shortDeadline(order.deadline) : '');
+      : '';
     return '<a class="today-dynamic-order" href="maintenance-dynamic-order-detail.html?id=' + encodeURIComponent(order.id) + '&role=' + encodeURIComponent(role) + '&from=today" data-dynamic-order>' +
       '<div class="dynamic-order-top"><span class="work-type-tag dynamic">即时运维</span><span class="dynamic-order-title" title="' + esc(name) + '">' + esc(name) + '</span><span class="tag ' + esc(order.status) + '">' + esc(dynamicLabel(order)) + '</span></div>' +
-      '<div class="dynamic-order-bottom">' + (api.dynamicTypeTag ? api.dynamicTypeTag(order) : '') + '<span class="dynamic-order-desc" title="' + esc(desc) + '">' + esc(desc) + '</span>' + (timeText ? '<span class="dynamic-order-due' + (kind === 'overdue' ? ' late' : '') + '">' + esc(timeText) + '</span>' : '') + '<span class="dynamic-order-action ' + actionClass + '">' + action + '</span></div>' +
+      '<div class="dynamic-order-bottom">' + (api.dynamicTypeTag ? api.dynamicTypeTag(order) : '') + '<span class="dynamic-order-desc" title="' + esc(desc) + '">' + esc(desc) + '</span>' + (timeText ? '<span class="dynamic-order-due">' + esc(timeText) + '</span>' : '') + '<span class="dynamic-order-action ' + actionClass + '">' + action + '</span></div>' +
       '</a>';
   }
   function workItemSort(a, b) {
     var wa = KIND_ORDER[a.kind === 'dynamic' ? dynamicKind(a.item) : taskKind(a.item)];
     var wb = KIND_ORDER[b.kind === 'dynamic' ? dynamicKind(b.item) : taskKind(b.item)];
     if (wa !== wb) return wa - wb;
-    return String(a.item.deadline || '').localeCompare(String(b.item.deadline || ''));
+    var da = a.kind === 'dynamic' ? '' : String(a.item.deadline || '');
+    var db = b.kind === 'dynamic' ? '' : String(b.item.deadline || '');
+    if (da !== db) return da.localeCompare(db);
+    if (a.kind === 'dynamic' && b.kind === 'dynamic') return String(b.item.reportedAt || '').localeCompare(String(a.item.reportedAt || ''));
+    return 0;
   }
   function taskSort(a, b) {
     var diff = KIND_ORDER[taskKind(a)] - KIND_ORDER[taskKind(b)];
@@ -386,7 +390,6 @@
     var overdue = data.tasks.filter(function (t) { return t.status === 'overdue'; }).length;
     var dynTotal = data.dynamicActive.length;
     var dynRunning = data.dynamicActive.filter(function (o) { return o.status === 'running'; }).length;
-    var dynOverdue = data.dynamicActive.filter(function (o) { return o.status === 'overdue'; }).length;
     var dynDone = data.dynamicDoneCount;
     var dynamicUnavailable = !!data.dynamicError;
     var pendingActive = state.filter === 'all';
@@ -408,7 +411,7 @@
     var allStatuses = '<div class="hero-statuses" aria-label="全部工作状态筛选">' +
       '<button type="button" class="hero-status' + (pendingActive ? ' active' : '') + '" data-hero-filter="all" aria-pressed="' + pendingActive + '" aria-label="查看全部未完成工作，共 ' + (data.pendingTasks + dynTotal) + ' 项"><strong>' + (data.pendingTasks + dynTotal) + '<small>项</small></strong><span>待处理</span></button>' +
       '<button type="button" class="hero-status' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中工作筛选车辆，共 ' + (running + dynRunning) + ' 项"><strong>' + (running + dynRunning) + '<small>项</small></strong><span>进行中</span></button>' +
-      '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (overdue + dynOverdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期工作筛选车辆，共 ' + (overdue + dynOverdue) + ' 项"><strong>' + (overdue + dynOverdue) + '<small>项</small></strong><span>已逾期</span></button>' +
+      '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (overdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期工作筛选车辆，共 ' + overdue + ' 项"><strong>' + overdue + '<small>项</small></strong><span>已逾期</span></button>' +
       '<button type="button" class="hero-status' + (doneActive ? ' active' : '') + '" data-hero-filter="done" aria-pressed="' + doneActive + '" aria-label="查看本人今日已完成工作，共 ' + (data.doneTasks.length + dynDone) + ' 项"><strong>' + (data.doneTasks.length + dynDone) + '<small>项</small></strong><span>已完成</span></button>' +
       '</div>';
     var planProgress = progressHtml(data.doneTasks.length, data.tasks.length, data.completedVehicles, data.planVehicleCount, '周期运维完成进度');
@@ -428,10 +431,9 @@
     var body;
     if (state.workType === 'dynamic') {
       body = dynamicProgress +
-        '<div class="hero-statuses" aria-label="即时任务状态筛选">' +
+        '<div class="hero-statuses three" aria-label="即时任务状态筛选">' +
         '<button type="button" class="hero-status' + (pendingActive ? ' active' : '') + '" data-hero-filter="all" aria-pressed="' + pendingActive + '" aria-label="查看全部即时任务，共 ' + dynTotal + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynTotal) + '<small>项</small></strong><span>待处理</span></button>' +
         '<button type="button" class="hero-status' + (runningActive ? ' active' : '') + '" data-hero-filter="running" aria-pressed="' + runningActive + '" aria-label="按进行中筛选即时任务，共 ' + dynRunning + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynRunning) + '<small>项</small></strong><span>进行中</span></button>' +
-        '<button type="button" class="hero-status' + (overdueActive ? ' active' : '') + (dynOverdue ? ' alert' : '') + '" data-hero-filter="overdue" aria-pressed="' + overdueActive + '" aria-label="按已逾期筛选即时任务，共 ' + dynOverdue + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynOverdue) + '<small>项</small></strong><span>已逾期</span></button>' +
         '<button type="button" class="hero-status' + (doneActive ? ' active' : '') + '" data-hero-filter="done" aria-pressed="' + doneActive + '" aria-label="查看本人今日已完成即时任务，共 ' + dynDone + ' 项"><strong>' + (dynamicUnavailable ? '—' : dynDone) + '<small>项</small></strong><span>已完成</span></button>' +
         '</div>';
     } else if (state.workType === 'plan') {

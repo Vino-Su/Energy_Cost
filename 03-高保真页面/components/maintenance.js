@@ -42,7 +42,12 @@
     var t=JSON.parse(JSON.stringify(task));now=now||Date.now();
     // 保留旧进度：原“已完成”兼容为已执行且正常，不重置检查记录。
     items(t).forEach(function(x){var a=(t.answers||{})[x.id];if(!a||!isExecutionItem(x))return;if(a.result==='completed'){a.result='normal';a.executionStatus='completed';}else if(!a.executionStatus&&a.result==='normal')a.executionStatus='completed';});
-    if (['pending','running','overdue'].includes(t.status) && new Date(t.deadlineAt).getTime() <= now) t.status=t.type==='日例保'&&!t.ownerId?'invalid':'overdue';
+    if (t.workOrderType==='dynamic') {
+      // 即时运维任务不再使用截止时间与逾期状态，存量数据归一为待处理/已完成兼容展示。
+      delete t.deadline;delete t.deadlineAt;
+      if (t.status==='overdue') t.status='pending';
+      else if (t.status==='late-completed') t.status='completed';
+    } else if (['pending','running','overdue'].includes(t.status) && new Date(t.deadlineAt).getTime() <= now) t.status=t.type==='日例保'&&!t.ownerId?'invalid':'overdue';
     t.statusText=LABELS[t.status];return t;
   }
   // X1-SW 按新版清单区分车辆自检和人工检查；清单版本变化时使用新任务快照，避免旧序号、结果和控车环节串入新清单。
@@ -82,8 +87,6 @@
     if(['normal','urgent'].indexOf(level)<0)throw new Error('请选择紧急程度');
     if(!DYNAMIC_TYPES.some(function(item){return item.key===orderType;}))throw new Error('请选择任务类型');
     if(action&&['调整','更换','加注','清理'].indexOf(action)<0)throw new Error('请选择运维动作');
-    var deadline=input.deadline||'';
-    if(deadline&&(!Number.isFinite(new Date(deadline+':00+08:00').getTime())||new Date(deadline+':00+08:00').getTime()<=Date.now()))throw new Error('截止时间须晚于当前时间');
     var files=Array.isArray(input&&input.files)?input.files:[];
     if(files.length>6)throw new Error('现场材料最多6份');
     var media=[],uploaded=[];
@@ -99,7 +102,7 @@
       var id='DWO-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),at=stamp(),itemId=id+'-item-1';
       var effectiveAction=action||'调整',itemPart=part||'待确认处置项';
       var title=action&&part?action+part:part?'处置'+part:action?action+'待确认部件':'即时运维任务';
-      var order={id:id,orderNo:'DY-'+id.slice(4),workOrderType:'dynamic',projectId:project.id,plan:title,type:'即时任务',cycle:'临时',source:'项目内上报',sourceType:'manual',orderType:orderType,orderLevel:level,action:action,network:input.network,plate:vehicle.plate,vehicle:'项目车辆',partName:part||'未填写',description:description,reportedAt:at,reporter:actor.name,generatedAt:at,deadline:deadline.replace('T',' '),deadlineAt:deadline?deadline+':00+08:00':'',status:'pending',ownerId:'',executor:'—',answers:{},attachments:{},repairs:{},materials:[],reportMedia:media,systems:[{name:'即时运维',items:[{id:itemId,sourceNo:1,part:itemPart,name:effectiveAction+itemPart,actionType:effectiveAction,checkMode:'manual',route:'即时运维',standard:'完成处置后确认部件安装和功能正常',tools:[]}]}]};
+      var order={id:id,orderNo:'DY-'+id.slice(4),workOrderType:'dynamic',projectId:project.id,plan:title,type:'即时任务',cycle:'临时',source:'项目内上报',sourceType:'manual',orderType:orderType,orderLevel:level,action:action,network:input.network,plate:vehicle.plate,vehicle:'项目车辆',partName:part||'未填写',description:description,reportedAt:at,reporter:actor.name,generatedAt:at,status:'pending',ownerId:'',executor:'—',answers:{},attachments:{},repairs:{},materials:[],reportMedia:media,systems:[{name:'即时运维',items:[{id:itemId,sourceNo:1,part:itemPart,name:effectiveAction+itemPart,actionType:effectiveAction,checkMode:'manual',route:'即时运维',standard:'完成处置后确认部件安装和功能正常',tools:[]}]}]};
       if(sourceTaskId){order.sourceTaskId=sourceTaskId;order.sourceItemId=sourceItemId;}
       var job=function(){checkSource();var saved=read();saved[id]=order;write(saved);return order;};
       return navigator.locks?await navigator.locks.request('maintenance-dynamic-create',job):job();
@@ -258,7 +261,7 @@
     return transact(id,function(t){
       if(finished(t))throw new Error('任务已结束');
       if(t.ownerId&&t.ownerId!==actor.id)throw new Error('任务已由 '+t.executor+' 开始');
-      t.ownerId=actor.id;t.executor=actor.name;t.startedAt=stamp();if(t.status!=='overdue')t.status='running';
+      t.ownerId=actor.id;t.executor=actor.name;t.startedAt=stamp();if(t.workOrderType==='dynamic'||t.status!=='overdue')t.status='running';
       t.scanned=true;t.scannedAt=stamp();t.scanSource=scanInfo&&scanInfo.source||'vehicle';t.scanNetwork=scanInfo&&scanInfo.network||t.network||'';t.scanDistance=scanInfo&&scanInfo.distance!=null?scanInfo.distance:null;t.scanVerifiedAt=scanInfo&&scanInfo.atText||'';
     });
   }
@@ -277,7 +280,7 @@
       assertDynamicOwner(t);
       var at=stamp(),note=String(remark||'').trim();
       if(note.length>200)throw new Error('完成说明最多200字');
-      t.status=t.status==='overdue'?'late-completed':'completed';
+      t.status='completed';
       t.completedAt=at;t.completedBy=actor.name;t.completionRemark=note;t.savedAt=at;
     });
   }

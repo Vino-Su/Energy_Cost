@@ -128,8 +128,7 @@
     if (dynamic) {
       var name = api.dynamicActionName(task);
       var desc = task.description || '未填写问题描述';
-      var due = task.deadline ? '截止 ' + api.shortDeadline(task.deadline) : '';
-      return '<article class="vehicle-task" data-task="' + esc(task.id) + '"><div class="vehicle-task-top"><span class="vehicle-work-type dynamic">即时运维</span><span class="vehicle-task-title" title="' + esc(name) + '">' + esc(name) + '</span><span class="tag ' + esc(task.status) + '">' + esc(statusText) + '</span></div><div class="vehicle-task-bottom">' + (api.dynamicTypeTag ? api.dynamicTypeTag(task) : '') + '<span class="vehicle-task-desc" title="' + esc(desc) + '">' + esc(desc) + '</span>' + (due ? '<span class="vehicle-task-due' + (kind === 'overdue' ? ' late' : '') + '">' + esc(due) + '</span>' : '') + '<span class="vehicle-task-actions">' + actionHtml + '</span></div></article>';
+      return '<article class="vehicle-task" data-task="' + esc(task.id) + '"><div class="vehicle-task-top"><span class="vehicle-work-type dynamic">即时运维</span><span class="vehicle-task-title" title="' + esc(name) + '">' + esc(name) + '</span><span class="tag ' + esc(task.status) + '">' + esc(statusText) + '</span></div><div class="vehicle-task-bottom">' + (api.dynamicTypeTag ? api.dynamicTypeTag(task) : '') + '<span class="vehicle-task-desc" title="' + esc(desc) + '">' + esc(desc) + '</span><span class="vehicle-task-actions">' + actionHtml + '</span></div></article>';
     }
     var issues = api.issueCounts(task);
     var deadline = task.deadline ? '截止 ' + task.deadline : '未设置截止时间';
@@ -259,7 +258,10 @@
     });
     var byCompletedAt = function (a, b) { return String(b.completedAt || '').localeCompare(String(a.completedAt || '')); };
     state.groups.todo.plan.sort(sortTasks);
-    state.groups.todo.dynamic.sort(sortTasks);
+    state.groups.todo.dynamic.sort(function (a, b) {
+      var diff = KIND_ORDER[api.taskKind(a)] - KIND_ORDER[api.taskKind(b)];
+      return diff || String(b.reportedAt || '').localeCompare(String(a.reportedAt || ''));
+    });
     state.groups.done.plan.sort(byCompletedAt);
     state.groups.done.dynamic.sort(byCompletedAt);
     ensureType();
@@ -290,7 +292,7 @@
       var matched = t.network === network || (!t.network && t.plate === (vehicle.plate || plateParam));
       // 已完成任务仅保留完成日期为今日的记录，历史已完成不进入车辆今日任务。
       var doneToday = api.taskKind(t) === 'done' && String(t.completedAt || '').slice(0, 10) === today;
-      return matched && (['pending', 'running', 'overdue'].includes(t.status) || doneToday);
+      return matched && (['pending', 'running'].includes(t.status) || doneToday);
     });
     tasks = tasks.concat(orders);
     if (!vehicle.vehicle && tasks.length && tasks[0].vehicle) vehicle = Object.assign({}, vehicle, { vehicle: tasks[0].vehicle });

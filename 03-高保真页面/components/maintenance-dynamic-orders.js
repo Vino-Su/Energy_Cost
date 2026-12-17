@@ -4,7 +4,7 @@
   var params = new URLSearchParams(location.search);
   var role = api ? api.role : (params.get('role') || 'project-manager');
   var state = { status: params.get('status') || 'pending', type: params.get('type') || '', range: params.get('range') || '7', start: params.get('start') || '', end: params.get('end') || '' };
-  var STATUS = [{key:'pending',label:'待处理',statuses:['pending','overdue']},{key:'running',label:'进行中',statuses:['running']},{key:'completed',label:'已完成',statuses:['completed','late-completed','transferred','terminated']}];
+  var STATUS = [{key:'pending',label:'待处理',statuses:['pending']},{key:'running',label:'进行中',statuses:['running']},{key:'completed',label:'已完成',statuses:['completed','transferred','terminated']}];
   var TIME_FILTERS = [{key:'all',label:'全部时间',days:null},{key:'7',label:'近7天',days:7},{key:'30',label:'近30天',days:30},{key:'180',label:'近半年',days:180},{key:'custom',label:'自定义时间段',days:null}];
   var TYPE_FILTERS = [{key:'',label:'全部类型'},{key:'supply-support',label:'补给保障类'},{key:'work-quality',label:'作业质量类'},{key:'vehicle-fault',label:'车辆故障类'},{key:'vehicle-ops',label:'车辆运维类'},{key:'emergency-help',label:'应急求助类'}];
   if(!STATUS.some(function(item){return item.key===state.status;}))state.status='pending';
@@ -12,8 +12,8 @@
   if(!TIME_FILTERS.some(function(item){return item.key===state.range;}))state.range='7';
   if(state.range==='custom'&&(!state.start||!state.end))state.range='7';
   function esc(v){return api&&api.esc?api.esc(v):String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function label(status){return {pending:'待开始',running:'进行中',overdue:'已逾期',completed:'已完成','late-completed':'逾期完成',transferred:'已转派',terminated:'已终止'}[status]||status||'待开始';}
-  function deadlineCompare(a,b){var x=a||'',y=b||'';if(x&&y)return x.localeCompare(y);if(x)return -1;if(y)return 1;return 0;}
+  function label(status){return {pending:'待开始',running:'进行中',completed:'已完成',transferred:'已转派',terminated:'已终止'}[status]||status||'待开始';}
+  function sortTime(order){if(order.status==='completed')return order.completedAt||order.reportedAt||'';if(order.status==='transferred'||order.status==='terminated')return (order.actionRecord&&order.actionRecord.at)||order.reportedAt||'';return order.reportedAt||'';}
   function all(){return api&&api.dynamicAll?api.dynamicAll().filter(function(o){return o.status!=='invalid'&&o.status!=='cancelled';}):[];}
   function isoDay(offset){var today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}),d=new Date(today+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);}
   function timeRange(){
@@ -31,8 +31,8 @@
       if(state.type&&api.dynamicType(order).key!==state.type)return false;
       return inTimeRange(order);
     }).sort(function(a,b){
-      var statusOrder={overdue:0,running:1,pending:2,completed:3,'late-completed':3,transferred:3,terminated:3};
-      return (statusOrder[a.status]-statusOrder[b.status])||deadlineCompare(a.deadline,b.deadline);
+      var statusOrder={running:0,pending:1,completed:2,transferred:2,terminated:2};
+      return (statusOrder[a.status]-statusOrder[b.status])||String(sortTime(b)).localeCompare(String(sortTime(a)));
     });
   }
   function renderFilters(source){
@@ -44,11 +44,11 @@
     var desc=order.description||'未填写问题描述';
     var done=order.status==='completed'||order.status==='late-completed';
     var terminal=order.status==='transferred'||order.status==='terminated';
-    var time=done?(order.completedAt?'完成时间 '+api.shortDeadline(order.completedAt):''):terminal?(order.actionRecord&&order.actionRecord.at?(order.status==='transferred'?'转派时间 ':'终止时间 ')+api.shortDeadline(order.actionRecord.at):''):(order.deadline?'截止时间 '+api.shortDeadline(order.deadline):'');
+    var time=done?(order.completedAt?'完成时间 '+api.shortDeadline(order.completedAt):''):terminal?(order.actionRecord&&order.actionRecord.at?(order.status==='transferred'?'转派时间 ':'终止时间 ')+api.shortDeadline(order.actionRecord.at):''):'';
     // 卡片跨车辆展示，首行以车辆编号识别任务归属：优先网联编号，缺失时按车牌兜底。
     var vehicle=order.network?String(order.network):(order.plate?String(order.plate):'');
     var titleText=[vehicle,name,part].filter(Boolean).join(' · ');
-    return '<a class="dynamic-order-card" href="maintenance-dynamic-order-detail.html?id='+encodeURIComponent(order.id)+'&role='+encodeURIComponent(role)+'&from=dynamic"><div class="dynamic-card-top"><span class="dynamic-card-title" title="'+esc(titleText)+'">'+(vehicle?'<span class="dynamic-card-vehicle">'+esc(vehicle)+'</span><span class="dynamic-card-sep" aria-hidden="true">·</span>':'')+'<span class="dynamic-card-name">'+esc(name)+'</span>'+(part?'<span class="dynamic-card-sep" aria-hidden="true">·</span><span class="dynamic-card-part">'+esc(part)+'</span>':'')+'</span><span class="dynamic-card-tags"><span class="tag '+esc(order.status)+'">'+esc(label(order.status))+'</span></span></div><div class="dynamic-card-summary">'+(api.dynamicTypeTag?api.dynamicTypeTag(order):'')+'<div class="dynamic-card-desc" title="'+esc(desc)+'">'+esc(desc)+'</div></div>'+(time?'<div class="dynamic-card-bottom"><span class="dynamic-card-due'+(order.status==='overdue'?' late':'')+'">'+esc(time)+'</span></div>':'')+'</a>';
+    return '<a class="dynamic-order-card" href="maintenance-dynamic-order-detail.html?id='+encodeURIComponent(order.id)+'&role='+encodeURIComponent(role)+'&from=dynamic"><div class="dynamic-card-top"><span class="dynamic-card-title" title="'+esc(titleText)+'">'+(vehicle?'<span class="dynamic-card-vehicle">'+esc(vehicle)+'</span><span class="dynamic-card-sep" aria-hidden="true">·</span>':'')+'<span class="dynamic-card-name">'+esc(name)+'</span>'+(part?'<span class="dynamic-card-sep" aria-hidden="true">·</span><span class="dynamic-card-part">'+esc(part)+'</span>':'')+'</span><span class="dynamic-card-tags"><span class="tag '+esc(order.status)+'">'+esc(label(order.status))+'</span></span></div><div class="dynamic-card-summary">'+(api.dynamicTypeTag?api.dynamicTypeTag(order):'')+'<div class="dynamic-card-desc" title="'+esc(desc)+'">'+esc(desc)+'</div></div>'+(time?'<div class="dynamic-card-bottom"><span class="dynamic-card-due">'+esc(time)+'</span></div>':'')+'</a>';
   }
   function render(){try{var source=all(),items=filtered();renderFilters(source);var el=document.getElementById('dynamicOrdersList');el.innerHTML=items.length?items.map(card).join(''):'<div class="dynamic-empty"><strong>暂无符合条件的即时任务</strong><p>可切换状态或调整上报时间、任务类型查看其他任务</p></div>';}catch(error){document.getElementById('dynamicOrdersList').innerHTML='<div class="dynamic-empty"><strong>即时任务加载失败</strong><p>请刷新后重试</p></div>';notify(error.message);}}
   function syncUrl(){var url=new URL(location.href);url.searchParams.set('status',state.status);if(state.range==='7'&&!state.start&&!state.end){url.searchParams.delete('range');url.searchParams.delete('start');url.searchParams.delete('end');}else{url.searchParams.set('range',state.range);if(state.range==='custom'){url.searchParams.set('start',state.start);url.searchParams.set('end',state.end);}else{url.searchParams.delete('start');url.searchParams.delete('end');}}if(state.type)url.searchParams.set('type',state.type);else url.searchParams.delete('type');['q','date','priority'].forEach(function(key){url.searchParams.delete(key);});history.replaceState(null,'',url.href);}

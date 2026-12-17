@@ -611,7 +611,6 @@
   function orderKind(order) {
     if (!order) return 'pending';
     if (['completed', 'late-completed'].indexOf(order.status) > -1) return 'done';
-    if (order.status === 'overdue') return 'overdue';
     if (order.status === 'running') return 'running';
     return 'pending';
   }
@@ -652,7 +651,7 @@
     });
     result.orders.sort(function (a, b) {
       var diff = (WORK_ORDER[orderKind(a)] || 0) - (WORK_ORDER[orderKind(b)] || 0);
-      return diff || String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+      return diff || String(b.reportedAt || '').localeCompare(String(a.reportedAt || ''));
     });
     result.total = result.tasks.length + result.orders.length;
     return result;

@@ -18,7 +18,7 @@
   function esc(value) { return api && api.esc ? api.esc(value) : String(value == null ? '' : value).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(message) { var el = document.getElementById('toast'); clearTimeout(toast.timer); el.textContent = message; el.classList.add('show'); toast.timer = setTimeout(function () { el.classList.remove('show'); }, 2600); }
   function icon(name) { return api && api.icon ? api.icon(name) : ''; }
-  function statusLabel(status) { return { pending: '待处理', running: '进行中', overdue: '已逾期', completed: '已完成', 'late-completed': '逾期完成', transferred: '已转派', terminated: '已终止', invalid: '已失效' }[status] || status || '待处理'; }
+  function statusLabel(status) { return { pending: '待处理', running: '进行中', completed: '已完成', transferred: '已转派', terminated: '已终止', invalid: '已失效' }[status] || status || '待处理'; }
   function repairLabel(status) { return { repaired: '已修复', cancelled: '已取消', 'not-fixed': '未修复' }[status] || '已报修'; }
   function finished(t) { return ['completed', 'late-completed', 'transferred', 'terminated', 'invalid'].indexOf(t.status) > -1; }
   // 转派 / 终止操作记录：随任务持久化，用于详情回显原因、操作人与操作时间。
@@ -86,11 +86,9 @@
   }
 
   function completeDialogHtml(t) {
-    var overdue = t.status === 'overdue';
     var repair = activeRepairOf(t);
     return '<div class="complete-dialog">' +
       '<p class="complete-dialog-task"><span>' + esc(t.orderNo || t.id) + '</span>' + esc(t.title || t.plan || '即时运维任务') + '</p>' +
-      (overdue ? '<div class="notice warning">该任务已逾期，完成后将记为逾期完成。</div>' : '') +
       '<div class="field"><span>完成情况<span class="optional">选填</span></span>' +
       '<div class="voice-field"><textarea id="dynamicCompletionRemark" maxlength="200" rows="4" placeholder="可记录处置结果或需要说明的情况" aria-label="完成情况">' + esc(completeState.remark) + '</textarea>' + voiceButtonHtml('dynamicCompletionRemark', '完成情况', '已按维护标准完成处置，部件安装牢固，功能正常') + '</div>' +
       '<p class="field-hint voice-hint">点击语音按钮，说出完成情况即可自动填入</p></div>' +
@@ -145,15 +143,14 @@
     section.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
   }
 
-  // 分配信息由站内系统写入，APP 只读展示；无分配记录时整块隐藏，任务截止时间不单独展示。
+  // 分配信息由站内系统写入，APP 只读展示；无分配记录时整块隐藏。
   function assignmentSection(t) {
     if (!t.assignedAt && !t.assignedBy) return '';
     var rows = [
       info('分配人', t.assignedBy || '—'),
       info('分配方式', t.assignType === 'smart' ? '智能分配' : '人工分配'),
       info('分配时间', t.assignedAt || '—'),
-      info('执行人', t.executor && t.executor !== '—' ? t.executor : '—'),
-      info('任务截止时间', t.deadline || '未设置')
+      info('执行人', t.executor && t.executor !== '—' ? t.executor : '—')
     ];
     return '<section class="dynamic-detail-section" aria-label="分配信息"><h2 class="dynamic-section-title">分配信息</h2>' + infoList(rows) + '</section>';
   }
@@ -233,12 +230,11 @@
       });
     }
     if (t.completedAt) {
-      var badge = t.status === 'late-completed' ? '<span class="timeline-badge">逾期完成</span>' : '';
       var completionText = String(t.completionRemark || '').trim();
       events.push({
         seq: 5,
         at: t.completedAt,
-        html: timelineNode('end', '任务结束', esc(t.completedAt) + ' · ' + esc(t.completedBy || t.executor || '—'), '<p class="timeline-text">结束方式：' + (t.endedByRepair ? '发起报修' : '确认完成') + '</p>' + (completionText ? '<p class="timeline-text">完成情况：' + esc(completionText).replace(/\n/g, '<br>') + '</p>' : ''), badge)
+        html: timelineNode('end', '任务结束', esc(t.completedAt) + ' · ' + esc(t.completedBy || t.executor || '—'), '<p class="timeline-text">结束方式：' + (t.endedByRepair ? '发起报修' : '确认完成') + '</p>' + (completionText ? '<p class="timeline-text">完成情况：' + esc(completionText).replace(/\n/g, '<br>') + '</p>' : ''))
       });
     }
     var actionRecord = actionRecordOf(t);
